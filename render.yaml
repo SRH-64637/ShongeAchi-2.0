@@ -1,0 +1,43 @@
+# Render blueprint: New + → Blueprint, pick this repository. Values marked "sync: false" are asked for
+# once in the Render dashboard and are never stored in this file. See README, "Deploy it on Render".
+services:
+  - type: web
+    name: shongeachi
+    runtime: docker
+    # Singapore is the closest region to Bangladesh.
+    region: singapore
+    # A paid plan keeps the site awake and allows outgoing mail (SMTP). The free plan sleeps and blocks SMTP.
+    plan: starter
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      # NODE_ENV=production and PORT are set in the Dockerfile; Render supplies RENDER_EXTERNAL_URL (the site's address).
+      - key: APP_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Set PUBLIC_URL only once you use your own domain; until then the Render address is used.
+      - key: PUBLIC_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      # Type 1 to let the two test accounts (user@test.com, companion@test.com) sign in with the password alone.
+      # Leave it out to turn that off. Staff accounts never skip the emailed code.
+      - key: ALLOW_TEST_ACCOUNTS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

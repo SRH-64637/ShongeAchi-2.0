@@ -10,7 +10,7 @@
     "start": "node server/index.ts",
     "seed": "node server/seed.ts --sample",
     "setup": "npm install && npm run build && npm run seed",
-    "test": "node --test server/api.test.ts server/mail.test.ts",
+    "test": "node --test server/api.test.ts server/mail.test.ts server/config.test.ts",
     "preview": "vite preview",
     "migrate": "node server/seed.ts",
     "user": "node server/users.ts"

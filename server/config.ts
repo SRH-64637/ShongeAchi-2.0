@@ -33,7 +33,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     production,
     databaseUrl: env.DATABASE_URL ?? "",
     demo: flag(env.DEMO_MODE, !production),
-    publicUrl: env.PUBLIC_URL ? new URL(env.PUBLIC_URL).origin : null,
+    // Render sets RENDER_EXTERNAL_URL to the service's own https address, known before the first deploy.
+    publicUrl: env.PUBLIC_URL || env.RENDER_EXTERNAL_URL ? new URL((env.PUBLIC_URL || env.RENDER_EXTERNAL_URL)!).origin : null,
     secret: env.APP_SECRET || undefined,
     host: env.HOST || (production ? "0.0.0.0" : "127.0.0.1"),
     port: Number(env.PORT) || 4173,

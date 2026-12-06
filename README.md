@@ -114,16 +114,7 @@ There are two ways to sign in, both on http://localhost:4173/#/signin:
 
 Without the Supabase settings the app keeps its own passwords, codes and links. Then, until `BREVO_API_KEY` and `MAIL_FROM` are set, no email is sent: in demo mode the code and the link appear on the sign-in screen, and they are also printed in the terminal running the server.
 
-Every sample and test account has the password **`Shongeachi@2026`**.
-
-| Role | Email | Username | Password | Opens |
-| --- | --- | --- | --- | --- |
-| User (family member, account owner) | `user@test.com` | `testuser` | `Shongeachi@2026` (no code, except in production) | Family app, `/#/family` |
-| Companion (care manager who visits the parents) | `companion@test.com` | `testcompanion` | `Shongeachi@2026` (no code, except in production) | Care manager app, `/#/care` |
-| Administrator | `admin@example.com` | `admin` | `Shongeachi@2026` (no code, except in production) | Office, `/#/office` |
-| Desk operator | `imran@example.com` | `imran` | `Shongeachi@2026` (no code, except in production) | Desk, `/#/desk` |
-
-These are made-up test accounts. The other sample accounts (`nadia`, `tanvir`, `shirin`, `farhan`, `rumana`, `shahana`, `imran`, `nasrin`, each `@example.com`, with their first name as username) also work, and the **Demo** button (bottom right) switches between them with one click.
+The sample and test accounts exist only in demo mode: they are never added in production. Their sign-in details are not written here. Ask whoever runs the project, or set your own with `npm run user`. In demo mode the **Demo** button (bottom right) switches between the sample people with one click.
 
 Everyone can change their own name, username and password: *More* → *Your account* in the family app, the name at the top of the care manager app, and the name in the header of the desk and office screens.
 
@@ -133,13 +124,27 @@ On a phone or tablet every phone number in the app is a link that starts the cal
 
 **Trying it on a phone.** Run `npm run dev:phone` and open the address it prints under *Network* (for example `http://192.168.0.12:5173`) on a phone on the same Wi-Fi. The server accepts requests from private network addresses (10.x, 172.16–31.x, 192.168.x) as well as localhost and `PUBLIC_URL`; any other address gets "Not allowed."
 
-There are two sample families. The **Rahman family** (Nadia, Tanvir, Shirin and `user@test.com`) and the **Chowdhury family** (Farhan). Rumana is the main care manager of both, Shahana and `companion@test.com` are backups for both. Each family sees only its own records; a care manager switches between their families on the Today screen.
+There are two sample families. The **Rahman family** (Nadia, Tanvir, Shirin and the test user) and the **Chowdhury family** (Farhan). Rumana is the main care manager of both; Shahana and the test companion are backups for both. Each family sees only its own records; a care manager switches between their families on the Today screen.
 
 The accounts are added by `npm run seed`, and every time the server starts in demo mode. Running it again is safe: it adds missing accounts, gives the sample password to any that has none, and never changes other data. They are never added in production.
 
+### Deploy it on Render
+
+The repository has a [`render.yaml`](render.yaml) blueprint (a Docker web service in Singapore, health check `/healthz`).
+
+1. **A clean production database and Supabase project.** Make a new Supabase project for production (it holds the database and the sign-in). Do not reuse the one with sample data: the test accounts are never added in production.
+2. **Supabase settings** (*Authentication*): *SMTP Settings* with your Gmail (host `smtp.gmail.com`, port 587, an app password); the *Magic Link* email template with the code only (`Your Shongeachi code: {{ .Token }}`, no link); *Allow new users to sign up* off.
+3. **Render**: *New + → Blueprint*, pick this repository, and fill in the values it asks for: `DATABASE_URL` (the Session pooler string), `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MAIL_FROM`, `SMTP_USER`, `SMTP_PASS`, and `GEMINI_API_KEY` if you want prescription reading. `APP_SECRET` is made for you. Leave `PUBLIC_URL` empty: the site uses its own Render address.
+4. **After the first deploy**, copy the site's address (for example `https://shongeachi.onrender.com`) into Supabase *Authentication → URL Configuration*: *Site URL* and *Redirect URLs*.
+5. **First administrator**, from your computer with the production `DATABASE_URL` set: `npm run user -- add you@example.com "Your name" admin` (see step 5 above). Sign in at the site with *Email me a code*, then choose a password.
+6. **Test accounts (optional).** `TEST_PASSWORD='a-password-you-choose' npm run user -- test` adds the test family user (`user@test.com`) and test companion (`companion@test.com`) to the production database and Supabase. Their emails cannot receive a code, so also set `ALLOW_TEST_ACCOUNTS=1` on Render: only these two then sign in with the password alone. They see only what you give them, but the test companion is listed for real families to choose from, so run `npm run user -- disable companion@test.com` before real families book.
+7. **Your own domain later**: add it in Render, then set `PUBLIC_URL` to `https://your-domain` and update the Supabase *Site URL*.
+
+The free plan sleeps when idle and blocks outgoing SMTP, so the blueprint uses the `starter` plan. Booking and application emails come from this server (Gmail SMTP); sign-in codes come from Supabase.
+
 ### What to try
 
-**As the user (`user@test.com`)**
+**As the test user**
 
 - *Today*: the morning call status and what needs you.
 - Open **Grab bar in the bathroom** and approve it. The history then shows your approval with your name and time.
@@ -148,7 +153,7 @@ The accounts are added by `npm run seed`, and every time the server starts in de
 - *More* → *Health record*, *Emergency card*, *Plan*, *Settings*.
 - Switch to Bangla with the **বাংলা** button.
 
-**As the companion (`companion@test.com`)**
+**As the test companion**
 
 - *Today*: the day's visits and how each parent likes to be treated.
 - **Start visit**: answer the checklist, enter the minutes and **Save visit**. It appears under *Sync* as sent. (The badge at the top follows the phone's connection. In demo mode, tap **Online** to go offline by hand and see it queue.)
