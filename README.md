@@ -140,7 +140,7 @@ The repository has a [`render.yaml`](render.yaml) blueprint (a Docker web servic
 6. **Test accounts (optional).** `TEST_PASSWORD='a-password-you-choose' npm run user -- test` adds the test family user (`user@test.com`) and test companion (`companion@test.com`) to the production database and Supabase. Their emails cannot receive a code, so also set `ALLOW_TEST_ACCOUNTS=1` on Render: only these two then sign in with the password alone. They see only what you give them, but the test companion is listed for real families to choose from, so run `npm run user -- disable companion@test.com` before real families book.
 7. **Your own domain later**: add it in Render, then set `PUBLIC_URL` to `https://your-domain` and update the Supabase *Site URL*.
 
-The free plan sleeps when idle and blocks outgoing SMTP, so the blueprint uses the `starter` plan. Booking and application emails come from this server (Gmail SMTP); sign-in codes come from Supabase.
+The blueprint uses the free plan. It sleeps when idle (the first visit afterwards is slow) and, as far as I know, Render blocks outgoing SMTP on it, so booking and application emails from this server may not send. Sign-in codes come from Supabase and are not affected. For an always-on site that can send mail, change `plan: free` to `plan: starter` in `render.yaml`.
 
 ### What to try
 

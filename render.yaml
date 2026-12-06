@@ -6,8 +6,10 @@ services:
     runtime: docker
     # Singapore is the closest region to Bangladesh.
     region: singapore
-    # A paid plan keeps the site awake and allows outgoing mail (SMTP). The free plan sleeps and blocks SMTP.
-    plan: starter
+    # Free plan: the site sleeps when idle (the first visit then takes about a minute) and Render may block
+    # outgoing SMTP, so booking and application emails from this server can fail. Sign-in codes come from Supabase.
+    # Change to "starter" for an always-on site that can send mail.
+    plan: free
     healthCheckPath: /healthz
     autoDeployTrigger: commit
     envVars:
