@@ -37,7 +37,7 @@ before(async () => {
   const url = process.env.TEST_DATABASE_URL;
   store = await Store.open(url ? postgres(url) : pglite(), { sample: true });
   await store.reset();
-  const api = createApi({ store, reader: { key: "", model: "" }, demo: true });
+  const api = createApi({ store, reader: { key: "", model: "" }, demo: true, trustProxy: true });
   server = createServer((req, res) => api(req, res, () => res.writeHead(404).end()));
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -209,9 +209,45 @@ test("sign in with a password; owners and staff then type an emailed code", asyn
   // A code works once.
   assert.equal((await call("/auth/verify", undefined, { contact: "nadia@example.com", code: first.body.demoCode })).status, 401);
 
+  // The README's two test accounts go straight in with the password, in demo mode.
+  assert.equal((await call("/auth/password", undefined, { contact: "user@test.com", password: SAMPLE_PASSWORD })).body.user?.name, "Test User");
+  assert.equal((await call("/auth/password", undefined, { contact: "companion@test.com", password: SAMPLE_PASSWORD })).body.user?.name, "Test Companion");
+  // So do the sample administrator and desk operator. Another owner still types a code.
+  assert.equal((await call("/auth/password", undefined, { contact: "admin@example.com", password: SAMPLE_PASSWORD })).body.user?.name, "Administrator");
+  assert.equal((await call("/auth/password", undefined, { contact: "imran@example.com", password: SAMPLE_PASSWORD })).body.user?.name, "Imran");
+  assert.equal((await call("/auth/password", undefined, { contact: "nasrin@example.com", password: SAMPLE_PASSWORD })).body.second, true);
+
   // A family member has no second step, and can use their username.
   const tanvir = await call("/auth/password", undefined, { contact: "tanvir", password: SAMPLE_PASSWORD });
   assert.equal(tanvir.body.user?.name, "Tanvir Rahman");
+});
+
+test("sign in with only a code sent by email: no link, no password; then set a new password", async () => {
+  const people = (await call("/auth/code", undefined, { contact: "nobody@example.com" })).body;
+  assert.equal(people.demoCode, undefined);
+  assert.equal((await call("/auth/code", undefined, { contact: "tanvir@example.com" })).status, 200);
+  const asked = await call("/auth/code", undefined, { contact: "user@test.com" });
+  assert.match(asked.body.demoCode!, /^\d{6}$/);
+  assert.equal(asked.body.demoLink, undefined);
+  // A wrong code fails; the right one signs in once.
+  assert.equal((await call("/auth/verify", undefined, { contact: "user@test.com", code: "000000" })).status, 401);
+  const res = await fetch(`${base}/auth/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contact: "user@test.com", code: asked.body.demoCode, reset: true }),
+  });
+  assert.equal(res.status, 200);
+  const signed = res.headers.get("set-cookie")!.split(";")[0];
+  assert.equal((await call("/auth/verify", undefined, { contact: "user@test.com", code: asked.body.demoCode })).status, 401);
+  // Signed in without a password: a new one may be set without the old one.
+  const change = await fetch(`${base}/account/password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: signed },
+    body: JSON.stringify({ next: "a-new-long-password-1" }),
+  });
+  assert.equal(change.status, 200);
+  await store.run("UPDATE users SET password_hash = NULL WHERE id = 'testuser'");
+  await store.seedUsers();
 });
 
 test("sign in with a one-time link sent by email, then set a new password", async () => {
@@ -438,9 +474,11 @@ test("each family's emergency cards open only that family's page", async () => {
 
 /* ---------- Becoming a companion ---------- */
 
+/** A tiny picture, standing in for a photo of an ID card. */
+const idPhoto = { mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHBkKcQAAAABJRU5ErkJggg==" };
 const applicant = (interview: string, email = "rehana.applicant@example.com") => ({
   name: "Rehana Akter",
-  nid: "1990 1234 56789",
+  nid: "1991 1234 56781",
   dob: "1990-02-11",
   gender: "Woman",
   phone: "+880 1700 000000",
@@ -459,6 +497,7 @@ const applicant = (interview: string, email = "rehana.applicant@example.com") =>
   ],
   emergencyContact: { name: "Rafiq", phone: "+880 1700 000003" },
   why: "I want to help.",
+  nidPhoto: idPhoto,
   interview,
 });
 
@@ -474,18 +513,37 @@ test("anyone can apply to be a companion and choose a free interview time on a w
 
   assert.equal((await call("/apply", undefined, { ...applicant(times[0]), nid: "123" })).status, 400);
   assert.equal((await call("/apply", undefined, { ...applicant(times[0]), references: [] })).status, 400);
+  const noPhoto = await call("/apply", undefined, { ...applicant(times[0]), nidPhoto: undefined });
+  assert.equal(noPhoto.status, 400);
+  assert.match(noPhoto.body.error!, /photo of your national ID card/);
+  assert.equal((await call("/apply", undefined, { ...applicant(times[0]), nidPhoto: { mimeType: "text/html", data: "PGI+" } })).status, 400);
   const ok = await call("/apply", undefined, applicant(times[0]));
   assert.equal(ok.status, 200);
   assert.match((ok.body as unknown as { ref: string }).ref, /^AP-\d+$/);
   // That time is now taken, and the same person cannot apply twice.
   assert.equal((await call("/apply", undefined, applicant(times[0], "other@example.com"))).status, 409);
   assert.equal((await call("/apply", undefined, applicant(times[1]))).status, 409);
+  // The same national ID cannot apply again under another email, even at another time.
+  const again = await call("/apply", undefined, applicant(times[1], "someone.else@example.com"));
+  assert.equal(again.status, 409);
+  assert.match(again.body.error!, /national ID/);
 
   const saved = (await state("admin")).applications.find((a) => a.data.name === "Rehana Akter")!;
   assert.equal(saved.status, "interview");
-  assert.equal(saved.data.nid, "1990123456789");
+  assert.equal(saved.data.nid, "1991123456781");
   assert.deepEqual(saved.data.skills, ["First aid", "Dementia care"]);
   assert.equal((await state("nasrin")).applications.length, 0);
+
+  // The photo is kept for the office alone.
+  assert.equal(saved.idPhotos.length, 1);
+  assert.equal(saved.idPhotos[0].who, "companion");
+  const url = `${base}/id-photo/${saved.idPhotos[0].id}`;
+  const opened = await fetch(url, { headers: { Cookie: cookies.admin } });
+  assert.equal(opened.status, 200);
+  assert.equal(opened.headers.get("content-type"), "image/png");
+  assert.equal(Buffer.from(await opened.arrayBuffer()).toString("base64"), idPhoto.data);
+  for (const who of ["nasrin", "nadia", "shahana"]) assert.equal((await fetch(url, { headers: { Cookie: cookies[who] } })).status, 403, who);
+  assert.equal((await fetch(url)).status, 401);
 });
 
 test("only the office approves a companion, and only after every check", async () => {
@@ -547,13 +605,16 @@ const parent = (name: string, extra: object = {}) => ({
   assistance: ["Company and regular check-ins", "Medicines and refills"],
   careNeeds: "Likes to walk in the morning.",
   techLevel: 2,
+  // Each parent gets their own number, from their name.
+  nid: String(1950000000000 + [...name].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 7) % 1_000_000_000),
   ...extra,
 });
 const booking = (email = "selina@example.com", extra: object = {}) => ({
   plan: "ashroy",
   cycle: "quarterly",
-  owner: { name: "Selina Kabir", email, phone: "+44 7700 900000", city: "London", relation: "Daughter" },
+  owner: { name: "Selina Kabir", nid: "1990123456789", email, phone: "+44 7700 900000", city: "London", relation: "Daughter" },
   password: "a-long-booking-password",
+  idPhotos: { owner: idPhoto, amma: idPhoto, abba: idPhoto },
   home: "House 7, Road 11",
   area: "Gulshan",
   landmark: "Behind the mosque",
@@ -569,8 +630,8 @@ const booking = (email = "selina@example.com", extra: object = {}) => ({
   notes: "",
   ...extra,
 });
-async function book(body: object) {
-  const res = await fetch(`${base}/book`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function book(body: object, ip?: string) {
+  const res = await fetch(`${base}/book`, { method: "POST", headers: { "Content-Type": "application/json", ...(ip ? { "X-Forwarded-For": ip } : {}) }, body: JSON.stringify(body) });
   return { status: res.status, cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "", body: (await res.json()) as { state: ServerState; error?: string } };
 }
 
@@ -581,18 +642,40 @@ test("a family books care: their account is made and the request waits for the o
   assert.match(advanced.body.error!, /advanced dementia/);
   assert.equal((await book(booking("c@example.com", { amma: parent("X", { memory: "Mild dementia (diagnosed)" }) }))).status, 400);
   assert.equal((await book(booking("d@example.com", { firstVisit: "2026-12-04" }))).status, 400);
+  // Each of the three people has their own national ID number.
+  const same = await book(booking("e@example.com", { abba: parent("Mahbub Kabir", { nid: "1990123456789" }) }));
+  assert.equal(same.status, 400);
+  assert.match(same.body.error!, /own national ID/);
+
+  // Each of the three needs a photo of their ID card.
+  for (const who of ["owner", "amma", "abba"]) {
+    const photos = { owner: idPhoto, amma: idPhoto, abba: idPhoto, [who]: undefined };
+    const lacking = await book(booking("f@example.com", { idPhotos: photos }), "10.0.9.1");
+    assert.equal(lacking.status, 400, who);
+    assert.match(lacking.body.error!, /photo of .* national ID card/);
+  }
 
   const ok = await book(booking());
   assert.equal(ok.status, 200);
   assert.equal(ok.body.state.familyId, null);
+  // Until the office approves and a family is made, the account holds only its own request.
+  const bare = ok.body.state;
+  assert.equal(bare.profile, null);
+  assert.equal(bare.bookings.length, 1);
+  for (const key of ["media", "ledger", "candidates", "applications", "allMedia", "allLedger"] as const) assert.deepEqual(bare[key], [], key);
   const [mine] = ok.body.state.bookings;
   assert.equal(mine.status, "requested");
   // A past stroke means a specialised companion.
   assert.equal(mine.specialised, true);
   assert.equal(mine.data.amma.call, "Amma");
   assert.equal((await book(booking())).status, 409);
-  // Only the office and the family's own account see it.
+  // Only the office and the family's own account see it. The family's copy carries no photos.
   assert.equal((await state("admin")).bookings.length, 1);
+  assert.deepEqual(mine.idPhotos, []);
+  const kept = (await state("admin")).bookings[0].idPhotos;
+  assert.deepEqual(kept.map((p) => p.who).sort(), ["abba", "amma", "owner"]);
+  assert.equal((await fetch(`${base}/id-photo/${kept[0].id}`, { headers: { Cookie: ok.cookie } })).status, 403);
+  assert.equal((await fetch(`${base}/id-photo/${kept[0].id}`, { headers: { Cookie: cookies.admin } })).status, 200);
   assert.equal((await state("nadia")).bookings.length, 0);
   // The new account can sign in with its password.
   assert.equal((await call("/auth/password", undefined, { contact: "selina@example.com", password: "a-long-booking-password" })).body.second, true);
@@ -627,6 +710,74 @@ test("the office confirms a booking with a companion who has room and the right 
   assert.equal(family.bookings[0].status, "confirmed");
   const shahana = (await state("admin")).carers.find((c) => c.id === "shahana")!;
   assert.equal(shahana.elders, 2);
+});
+
+test("an approved family chooses a companion near them; full ones are hidden; the office then sets the schedule", async () => {
+  cookies.selina3 = (await book(booking("selina4@example.com"))).cookie;
+  const id = (await state("admin")).bookings[0].id;
+  // Nothing to choose until the office approves.
+  assert.equal((await state("selina3")).candidates.length, 0);
+  assert.equal((await act("selina3", "booking.choose", { id, carer: "shahana" })).status, 409);
+  assert.equal((await act("selina3", "booking.approve", { id })).status, 403);
+  assert.equal((await act("admin", "booking.approve", { id })).status, 200);
+
+  // Past stroke: only specialised companions are shown. A companion with 5 families (10 parents) is not.
+  let names = (await state("selina3")).candidates.map((c) => c.id);
+  assert.ok(names.includes("shahana"));
+  assert.ok(!names.includes("testcompanion"));
+  const mine = (await state("selina3")).candidates.find((c) => c.id === "shahana")!;
+  assert.equal(Object.keys(mine).includes("phone"), false);
+  assert.equal(Object.keys(mine).includes("nid"), false);
+  for (let n = 1; n <= 5; n++) {
+    await store.createFamily(`full-${n}`, (await store.profile("rahman")) as never);
+    await store.assignCarer(`full-${n}`, "shahana", true, "2026-12-01");
+  }
+  names = (await state("selina3")).candidates.map((c) => c.id);
+  assert.ok(!names.includes("shahana"));
+  assert.equal((await act("selina3", "booking.choose", { id, carer: "shahana" })).status, 409);
+
+  // Someone else cannot choose for this family.
+  assert.equal((await act("nadia", "booking.choose", { id, carer: "rumana" })).status, 403);
+  const pick = names[0];
+  assert.equal((await act("selina3", "booking.choose", { id, carer: pick })).status, 200);
+  const chosen = (await state("selina3")).bookings[0];
+  assert.equal(chosen.status, "selected");
+  assert.equal(chosen.carerId, pick);
+  assert.equal((await state("selina3")).candidates.length, 0);
+
+  // The office must set an interview before the first visit.
+  assert.equal((await act("admin", "booking.confirm", { id, visit: "2026-12-10T10:00" })).status, 400);
+  assert.equal((await act("admin", "booking.confirm", { id, visit: "2026-12-10T10:00", interview: "2026-12-11T10:00" })).status, 400);
+  assert.equal((await act("admin", "booking.confirm", { id, visit: "2026-12-10T10:00", interview: "2026-12-08T10:00" })).status, 200);
+  const done = (await state("selina3")).bookings[0];
+  assert.equal(done.status, "confirmed");
+  assert.equal(done.interview, "2026-12-08T10:00");
+  assert.equal(done.carerId, pick);
+});
+
+test("a family's choice holds the companion's last free place until the office decides", async () => {
+  // Rumana is main for 2 families. Two more leave her one place.
+  for (const n of [1, 2]) {
+    await store.createFamily(`held-${n}`, (await store.profile("rahman")) as never);
+    await store.assignCarer(`held-${n}`, "rumana", true, "2026-12-01");
+  }
+  const plain = { abba: parent("Mahbub Kabir") };
+  cookies.first = (await book(booking("first@example.com", plain), "10.0.0.1")).cookie;
+  cookies.second = (await book(booking("second@example.com", { ...plain, amma: parent("Rina Hasan") }), "10.0.0.2")).cookie;
+  for (const who of ["first", "second"]) {
+    const id = (await state(who)).bookings[0].id;
+    assert.equal((await act("admin", "booking.approve", { id })).status, 200);
+    assert.ok((await state(who)).candidates.some((c) => c.id === "rumana"), `${who} sees her at first`);
+  }
+  const firstId = (await state("first")).bookings[0].id;
+  assert.equal((await act("first", "booking.choose", { id: firstId, carer: "rumana" })).status, 200);
+  // Her last place is promised: the second family no longer sees her and cannot choose her.
+  assert.ok(!(await state("second")).candidates.some((c) => c.id === "rumana"));
+  const secondId = (await state("second")).bookings[0].id;
+  assert.equal((await act("second", "booking.choose", { id: secondId, carer: "rumana" })).status, 409);
+  // If the office declines the first, the place is free again.
+  assert.equal((await act("admin", "booking.decline", { id: firstId, reason: "Not now." })).status, 200);
+  assert.ok((await state("second")).candidates.some((c) => c.id === "rumana"));
 });
 
 test("a main care manager looks after at most 10 parents", async () => {
@@ -970,14 +1121,25 @@ test("with Supabase Auth: passwords move over on first use, and codes and links 
     assert.equal((await post("/auth/supabase", { accessToken: "token-from-supabase" })).data.user?.name, "Tanvir Rahman");
     assert.equal((await post("/auth/supabase", { accessToken: "made-up" })).status, 401);
 
+    // A code alone: a sample account's is shown, a real account's is emailed by Supabase.
+    const alone = await post("/auth/code", { contact: "tanvir" });
+    assert.ok(alone.data.demoCode);
+    assert.equal((await post("/auth/verify", { contact: "tanvir", code: "00000000" })).status, 401);
+    assert.equal((await post("/auth/verify", { contact: "tanvir", code: alone.data.demoCode! })).data.user?.name, "Tanvir Rahman");
+    assert.equal((await post("/auth/verify", { contact: "tanvir", code: alone.data.demoCode! })).status, 401);
+
     // A real account (not a sample one) is emailed by Supabase, and nothing is shown on screen.
     await store.run("INSERT INTO users (id, name, contact, role, title) VALUES ('u-real', 'Real Person', 'real@family.test', 'member', 'Son')");
     const real = await post("/auth/link", { contact: "real@family.test" });
     assert.equal(real.data.demoLink, undefined);
     assert.deepEqual(supa.sent, ["real@family.test"]);
+    const realCode = await post("/auth/code", { contact: "real@family.test" });
+    assert.equal(realCode.data.demoCode, undefined);
+    assert.deepEqual(supa.sent, ["real@family.test", "real@family.test"]);
     // Nobody: the same answer, and nothing sent.
+    assert.equal((await post("/auth/code", { contact: "nobody-here@example.com" })).status, 200);
     assert.equal((await post("/auth/link", { contact: "nobody-here@example.com" })).status, 200);
-    assert.deepEqual(supa.sent, ["real@family.test"]);
+    assert.deepEqual(supa.sent, ["real@family.test", "real@family.test"]);
   } finally {
     await store.run("DELETE FROM users WHERE id = 'u-real'");
     for (const b of before) await store.run("UPDATE users SET password_hash = ?, auth_id = NULL WHERE id = ?", b.password_hash, b.id);

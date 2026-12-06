@@ -3,7 +3,7 @@
   With NODE_ENV=production the server refuses to start unless everything a deployment needs is set.
 */
 import type { ReaderConfig } from "./documents.ts";
-import type { MailConfig } from "./mail.ts";
+import { canMail, type MailConfig } from "./mail.ts";
 import type { SupabaseConfig } from "./supabaseAuth.ts";
 
 export interface Config {
@@ -39,7 +39,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT) || 4173,
     trustProxy: flag(env.TRUST_PROXY, production),
     reader: { key: env.GEMINI_API_KEY ?? "", model: env.GEMINI_MODEL ?? "" },
-    mail: { brevoKey: env.BREVO_API_KEY ?? "", from: env.MAIL_FROM ?? "" },
+    mail: {
+      brevoKey: env.BREVO_API_KEY ?? "",
+      from: env.MAIL_FROM ?? "",
+      smtp: env.SMTP_HOST ? { host: env.SMTP_HOST, port: Number(env.SMTP_PORT) || 587, user: env.SMTP_USER ?? "", pass: env.SMTP_PASS ?? "" } : undefined,
+    },
     supabase: supabaseFrom(env),
   };
 
@@ -49,8 +53,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!config.publicUrl?.startsWith("https://")) missing.push("PUBLIC_URL (the site's https:// address)");
     if (!config.secret || config.secret.length < 32) missing.push("APP_SECRET (at least 32 random characters)");
     // Supabase Auth emails sign-in codes and links itself.
-    if (!config.demo && !config.supabase && !(config.mail.brevoKey && config.mail.from))
-      missing.push("SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY, or BREVO_API_KEY and MAIL_FROM (to email sign-in links and codes)");
+    if (!config.demo && !config.supabase && !canMail(config.mail))
+      missing.push("SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY, or MAIL_FROM with SMTP_HOST (and SMTP_USER, SMTP_PASS) or BREVO_API_KEY (to email sign-in links and codes)");
   }
   if (missing.length) throw new Error(`Missing settings:\n  ${missing.join("\n  ")}\nSee .env.example.`);
   return config;

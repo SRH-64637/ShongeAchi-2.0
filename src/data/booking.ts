@@ -52,8 +52,13 @@ export const TIMES_OF_DAY = ["Morning, 9 am to 12 pm", "Afternoon, 12 to 4 pm", 
 export const COMPANION_GENDER = ["No preference", "Woman", "Man"] as const;
 export const RELATIONS = ["Daughter", "Son", "Daughter-in-law", "Son-in-law", "Other relative"] as const;
 
+/** A Bangladeshi national ID number has 10, 13 or 17 digits. */
+export const validNid = (value: string) => /^(\d{10}|\d{13}|\d{17})$/.test(value.replace(/\s/g, ""));
+
 export interface ParentDetails {
   name: string;
+  /** National ID number. Optional only for records made before it was asked. */
+  nid?: string;
   /** What the family calls them: Amma, Abba, Ma, Baba. */
   call: string;
   age: number;
@@ -71,7 +76,7 @@ export interface ParentDetails {
 export interface BookingData {
   plan: PlanId;
   cycle: Cycle;
-  owner: { name: string; email: string; phone: string; city: string; relation: string };
+  owner: { name: string; nid?: string; email: string; phone: string; city: string; relation: string };
   home: string;
   area: string;
   landmark: string;
@@ -91,7 +96,31 @@ export interface BookingData {
   notes: string;
 }
 
-export type BookingStatus = "requested" | "confirmed" | "declined";
+/** requested: with the office. approved: the family may choose a companion. selected: chosen, waiting for the schedule. */
+export type BookingStatus = "requested" | "approved" | "selected" | "confirmed" | "declined";
+
+/** What a family sees of a companion they may choose. No ID, phone, address or references. */
+export interface Candidate {
+  id: string;
+  name: string;
+  level: string;
+  gender: string;
+  area: string;
+  /** In the parents' own area. */
+  sameArea: boolean;
+  languages: string[];
+  skills: string[];
+  priorYears: number;
+  about: string;
+  specialised: boolean;
+  availability: string;
+}
+
+/** A photo of an ID card kept for the office: "owner", "amma" or "abba" for a booking, "companion" for an application. Opened at /api/id-photo/<id>. */
+export interface IdPhotoRef {
+  who: string;
+  id: string;
+}
 
 export interface Booking {
   id: string;
@@ -107,8 +136,14 @@ export interface Booking {
   decidedBy: string;
   /** The first visit the office confirmed, "2026-12-08T10:00". */
   visit: string;
+  /** The meeting between the family and the chosen companion, "2026-12-07T10:00". */
+  interview: string;
   carer: string;
+  /** The companion the family chose, until the office confirms. */
+  carerId: string;
   note: string;
+  /** The ID card photos. Only the office gets the list. */
+  idPhotos: IdPhotoRef[];
 }
 
 const NEED_SPECIALIST_CONDITIONS = ["Past stroke", "Parkinson's"];

@@ -1,16 +1,25 @@
 /*
-  Email through Brevo (https://www.brevo.com): sign-in links, sign-in codes and notices.
+  Email, over SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS) or through Brevo (https://www.brevo.com): sign-in links, sign-in codes and notices.
   Set BREVO_API_KEY and MAIL_FROM ("Shongeachi <signin@your-domain.com>", a sender verified in Brevo).
   There is no SMS service yet.
 */
 
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  user: string;
+  pass: string;
+}
+
 export interface MailConfig {
   brevoKey: string;
+  /** Any SMTP server (Gmail, Supabase's own provider, ...). Used when there is no Brevo key. */
+  smtp?: SmtpConfig;
   /** The sender, such as "Shongeachi <signin@your-domain.com>". */
   from: string;
 }
 
-export const canMail = (mail: MailConfig) => Boolean(mail.brevoKey && mail.from);
+export const canMail = (mail: MailConfig) => Boolean(mail.from && (mail.brevoKey || mail.smtp?.host));
 export const isEmail = (contact: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact);
 
 /** "Shongeachi <signin@x.com>" → { name: "Shongeachi", email: "signin@x.com" }. */
@@ -31,6 +40,7 @@ export async function sendMail(mail: MailConfig, to: string, subject: string, bo
     console.log(`[mail, not sent] to ${to}: ${subject}\n${body}`);
     return false;
   }
+  if (!mail.brevoKey && mail.smtp?.host) return sendSmtp(mail, mail.smtp, to, subject, body);
   // FR-64: a failed message is tried again, three times in all, waiting longer each time.
   // A refusal (a bad address or key) fails the same way every time, so it is not retried.
   for (let attempt = 1; attempt <= RETRIES.length + 1; attempt++) {
@@ -46,6 +56,32 @@ export async function sendMail(mail: MailConfig, to: string, subject: string, bo
       if (res.status < 500 && res.status !== 429) return false;
     } catch (error) {
       console.error(`[mail] ${(error as Error).message} (try ${attempt})`);
+    }
+    if (attempt <= RETRIES.length) await new Promise((r) => setTimeout(r, RETRIES[attempt - 1]));
+  }
+  return false;
+}
+
+async function sendSmtp(mail: MailConfig, smtp: SmtpConfig, to: string, subject: string, body: string) {
+  const { createTransport } = await import("nodemailer");
+  const transport = createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
+    auth: smtp.user ? { user: smtp.user, pass: smtp.pass } : undefined,
+    connectionTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  const { name, email } = sender(mail.from);
+  for (let attempt = 1; attempt <= RETRIES.length + 1; attempt++) {
+    try {
+      await transport.sendMail({ from: { name, address: email }, to, subject, text: body + SIGNATURE });
+      return true;
+    } catch (error) {
+      const code = (error as { responseCode?: number }).responseCode;
+      console.error(`[mail] ${(error as Error).message} (try ${attempt})`);
+      // 5xx is a refusal (a bad address or password): it fails the same way every time.
+      if (code && code >= 500) return false;
     }
     if (attempt <= RETRIES.length) await new Promise((r) => setTimeout(r, RETRIES[attempt - 1]));
   }

@@ -5,9 +5,9 @@
 */
 import { Check } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { Choice, FormError, LongText, Section, Text, Tick, Ticks } from "../../components/forms";
-import { Button, cx, Panel, Segmented } from "../../components/ui";
+import { Button, ButtonLink, cx, Panel, Segmented } from "../../components/ui";
 import {
   ASSISTANCE,
   COMPANION_GENDER,
@@ -22,17 +22,20 @@ import {
   TIMES_OF_DAY,
   VISIT_LENGTHS,
   type ParentDetails,
+  validNid,
 } from "../../data/booking";
 import { AREAS } from "../../data/companions";
 import { EXTRAS, PLAN_ROWS, PLANS } from "../../data/plans";
 import type { Cycle, PlanId } from "../../data/types";
 import { CITIES, usd } from "../../lib/format";
+import { IdPhotoField, type PhotoFile } from "../../components/IdPhotoField";
 import { useStore } from "../../state/store";
 
 const STEPS = ["Plan", "You", "Your parents", "The service"] as const;
 
 const blankParent = (call: string): Omit<ParentDetails, "age" | "techLevel"> & { age: string; techLevel: string } => ({
   name: "",
+  nid: "",
   call,
   age: "",
   phone: "",
@@ -135,7 +138,19 @@ function PlanCards({ plan, cycle, onPlan, onCycle }: { plan: PlanId; cycle: Cycl
   );
 }
 
-function ParentFields({ title, value, onChange }: { title: string; value: ParentForm; onChange: (p: ParentForm) => void }) {
+function ParentFields({
+  title,
+  value,
+  onChange,
+  photo,
+  onPhoto,
+}: {
+  title: string;
+  value: ParentForm;
+  onChange: (p: ParentForm) => void;
+  photo: PhotoFile | null;
+  onPhoto: (p: PhotoFile | null) => void;
+}) {
   const put =
     <K extends keyof ParentForm>(key: K) =>
     (v: ParentForm[K]) =>
@@ -145,6 +160,8 @@ function ParentFields({ title, value, onChange }: { title: string; value: Parent
     <Section title={title}>
       <Text label="Full name" value={value.name} onChange={put("name")} />
       <Text label="What you call them" value={value.call} onChange={put("call")} hint="Amma, Abba, Ma, Baba. Your care manager will use it." />
+      <Text label="National ID number" inputMode="numeric" value={value.nid ?? ""} onChange={put("nid")} hint="10, 13 or 17 digits, as on their NID card." />
+      <IdPhotoField label="Photo of their national ID card" value={photo} onChange={onPhoto} />
       <Text label="Age" type="number" inputMode="numeric" min="50" max="120" value={value.age} onChange={put("age")} />
       <Text label="Their phone number" type="tel" value={value.phone} onChange={put("phone")} hint="For the morning call and for us to reach them." />
       <Ticks label="Health conditions" options={CONDITIONS} value={value.conditions} onChange={put("conditions")} />
@@ -181,15 +198,15 @@ function ParentFields({ title, value, onChange }: { title: string; value: Parent
 }
 
 export function Book() {
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const { signInWith, nowStamp } = useStore();
   const asked = PLANS.find((p) => p.id === params.get("plan"))?.id;
   const [step, setStep] = useState(0);
   const [plan, setPlan] = useState<PlanId>(asked ?? "pashe");
   const [cycle, setCycle] = useState<Cycle>((["monthly", "quarterly", "yearly"] as Cycle[]).find((c) => c === params.get("cycle")) ?? "monthly");
-  const [owner, setOwner] = useState({ name: "", email: "", phone: "", city: CITIES[0].label as string, relation: RELATIONS[0] as string });
+  const [owner, setOwner] = useState({ name: "", nid: "", email: "", phone: "", city: CITIES[0].label as string, relation: RELATIONS[0] as string });
   const [password, setPassword] = useState("");
+  const [photos, setPhotos] = useState<{ owner: PhotoFile | null; amma: PhotoFile | null; abba: PhotoFile | null }>({ owner: null, amma: null, abba: null });
   const [home, setHome] = useState({ home: "", area: AREAS[0].name, landmark: "" });
   const [amma, setAmma] = useState(blankParent("Amma"));
   const [abba, setAbba] = useState(blankParent("Abba"));
@@ -206,6 +223,7 @@ export function Book() {
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
   const dementia = [amma, abba].some((p) => p.memory.startsWith("Mild dementia"));
   const putService =
     <K extends keyof typeof service>(key: K) =>
@@ -217,6 +235,8 @@ export function Book() {
     if (step === 1) {
       if (!owner.name.trim()) return "Enter your full name.";
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner.email)) return "Enter an email address like name@example.com.";
+      if (!validNid(owner.nid)) return "Enter your national ID number (10, 13 or 17 digits).";
+      if (!photos.owner) return "Add a photo of your national ID card.";
       if (!owner.phone.trim()) return "Enter your phone or WhatsApp number.";
       if (password.length < 8) return "Use at least 8 characters.";
     }
@@ -227,6 +247,8 @@ export function Book() {
         [abba, "father"],
       ] as const) {
         if (!p.name.trim()) return `Enter your ${who}'s full name.`;
+        if (!validNid(p.nid ?? "")) return `Enter your ${who}'s national ID number (10, 13 or 17 digits).`;
+        if (!photos[who === "mother" ? "amma" : "abba"]) return `Add a photo of your ${who}'s national ID card.`;
         if (!(Number(p.age) >= 50)) return `Enter your ${who}'s age. We serve parents aged 50 and over.`;
         if (!p.phone.trim()) return `Enter your ${who}'s phone number, so we can call them.`;
         if (p.memory === "Advanced dementia")
@@ -261,13 +283,15 @@ export function Book() {
         cycle,
         owner,
         password,
+        idPhotos: photos,
         ...home,
         amma: parent(amma),
         abba: parent(abba),
         ...service,
         extraHours: Number(service.extraHours) || 0,
       });
-      navigate("/family");
+      setSent(true);
+      window.scrollTo({ top: 0 });
     } catch (failure) {
       setError((failure as Error).message);
       setBusy(false);
@@ -275,6 +299,22 @@ export function Book() {
   };
 
   const chosen = PLANS.find((p) => p.id === plan)!;
+
+  if (sent)
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-16">
+        <h1 tabIndex={-1} className="display text-3xl">
+          {`Thank you, ${owner.name.trim().split(" ")[0]}`}
+        </h1>
+        <p className="mt-2">We have received your information. The admin will get back to you in a couple of days.</p>
+        <p className="mt-1 text-sm text-mauve">
+          The office checks your and your parents' national ID numbers and approves your booking. Then you choose a care manager near your parents, and the office sets a time to meet them and the first visit. You pay nothing today.
+        </p>
+        <ButtonLink to="/family" size="lg" className="mt-8">
+          See your request
+        </ButtonLink>
+      </div>
+    );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
@@ -311,6 +351,8 @@ export function Book() {
               hint="You become the family's owner: you approve spending and see everything. You can invite brothers and sisters later."
             >
               <Text label="Full name" value={owner.name} onChange={(v) => setOwner({ ...owner, name: v })} autoComplete="name" />
+              <Text label="Your national ID number" inputMode="numeric" value={owner.nid} onChange={(v) => setOwner({ ...owner, nid: v })} hint="10, 13 or 17 digits. We check it before the first visit." />
+              <IdPhotoField label="Photo of your national ID card" value={photos.owner} onChange={(p) => setPhotos((old) => ({ ...old, owner: p }))} />
               <Choice label="You are their" value={owner.relation} onChange={(v) => setOwner({ ...owner, relation: v })} options={RELATIONS} />
               <Text
                 label="Email"
@@ -358,8 +400,8 @@ export function Book() {
                 hint="Helps us find it the first time."
               />
             </Section>
-            <ParentFields title="Your mother" value={amma} onChange={setAmma} />
-            <ParentFields title="Your father" value={abba} onChange={setAbba} />
+            <ParentFields title="Your mother" value={amma} onChange={setAmma} photo={photos.amma} onPhoto={(p) => setPhotos((old) => ({ ...old, amma: p }))} />
+            <ParentFields title="Your father" value={abba} onChange={setAbba} photo={photos.abba} onPhoto={(p) => setPhotos((old) => ({ ...old, abba: p }))} />
           </Panel>
         )}
 

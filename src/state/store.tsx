@@ -72,6 +72,7 @@ const empty: ServerState = {
   carers: [],
   applications: [],
   bookings: [],
+  candidates: [],
   media: [],
   allMedia: [],
   allLedger: [],

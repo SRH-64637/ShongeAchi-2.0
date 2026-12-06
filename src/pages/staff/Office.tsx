@@ -17,7 +17,7 @@ import { Button, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { IDEAL_ELDERS, MAX_ELDERS } from "../../data/companions";
 import { PLANS } from "../../data/plans";
 import { StaffShell } from "../../layouts/StaffShell";
-import { dayLong, dhakaStamp, stamp, taka, time } from "../../lib/format";
+import { dayLong, dhakaStamp, stamp, time } from "../../lib/format";
 import { useStore } from "../../state/store";
 
 type Tab = "overview" | "accounts" | "bookings" | "companions" | "records" | "plans" | "drafts" | "reports" | "invoices" | "audit";
@@ -91,11 +91,10 @@ function Overview({ go }: { go: (tab: Tab) => void }) {
   const noMain = state.allFamilies.filter((f) => !f.companions.some((c) => c.main));
   const busy = state.carers.filter((c) => c.elders > IDEAL_ELDERS);
   const full = state.carers.filter((c) => c.elders >= MAX_ELDERS);
-  const booked = state.bookings.filter((b) => b.status === "requested");
+  const booked = state.bookings.filter((b) => ["requested", "approved", "selected"].includes(b.status));
   const applying = state.applications.filter((a) => a.status === "interview" || a.status === "interviewed");
   const next = state.applications.filter((a) => a.status === "interview" && a.interview >= nowStamp).sort((a, b) => a.interview.localeCompare(b.interview))[0];
   const voices = state.allMedia.filter((m) => m.kind === "voice" && m.at.startsWith(month));
-  const spent = state.allLedger.filter((l) => l.date.startsWith(month)).reduce((sum, l) => sum + l.vendorCost + l.fee, 0);
   const served = state.carers.filter((c) => c.elders > 0);
   const asked = state.requests.filter((r) => r.status === "open");
   const recheck = state.allFamilies.filter((f) => emergencyDue(f, nowStamp.slice(0, 10)));
@@ -145,7 +144,6 @@ function Overview({ go }: { go: (tab: Tab) => void }) {
         ]
       : []),
     { title: "Voice notes this month", value: String(voices.length), detail: "From visits, with the parents' consent.", tab: "records" },
-    { title: "Spent for families this month", value: taka(spent), detail: "With receipts, approved by the families.", tab: "records" },
   ];
 
   return (
@@ -180,7 +178,7 @@ export function Office() {
   useEffect(() => {
     if (asked && TABS.includes(asked)) setTab(asked);
   }, [asked]);
-  const booked = state.bookings.filter((b) => b.status === "requested").length;
+  const booked = state.bookings.filter((b) => ["requested", "approved", "selected"].includes(b.status)).length;
   const waiting = state.applications.filter((a) => a.status === "interview" || a.status === "interviewed").length;
 
   return (
@@ -198,7 +196,7 @@ export function Office() {
           { value: "accounts", label: "Accounts" },
           { value: "bookings", label: booked ? `Bookings (${booked} waiting)` : "Bookings" },
           { value: "companions", label: waiting ? `Companions (${waiting} applying)` : "Companions" },
-          { value: "records", label: "Voice notes and receipts" },
+          { value: "records", label: "Voice notes" },
           { value: "plans", label: "Plans" },
           { value: "drafts", label: state.drafts.length ? `Medicine drafts (${state.drafts.length})` : "Medicine drafts" },
           { value: "reports", label: state.reportsToCheck.length ? `Visit reports (${state.reportsToCheck.length})` : "Visit reports" },
@@ -220,7 +218,7 @@ export function Office() {
         {tab === "records" &&
           (lead ? (
             <>
-              <PanelHeader title="Voice notes and receipts" />
+              <PanelHeader title="Voice notes" />
               <Only role="admin" />
             </>
           ) : (

@@ -22,6 +22,7 @@ import {
 import type { Input, OfficeAction } from "./actions.ts";
 import type { Store } from "./db.ts";
 import { Failure, oneOf, rows, text } from "./http.ts";
+import { idPhotoRefs, saveIdPhotos, type IdFile } from "./idphotos.ts";
 import { isEmail } from "./mail.ts";
 
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -121,24 +122,33 @@ const toApplication = (r: Row): Application => ({
   decidedAt: r.decided_at,
   decidedBy: r.decided_by,
   data: JSON.parse(r.data) as ApplicationData,
+  idPhotos: [],
 });
 
 /** Every application, newest first, for the office. */
 export async function listApplications(store: Store) {
-  return (await store.all<Row>("SELECT * FROM applications ORDER BY n DESC LIMIT 200")).map(toApplication);
+  const photos = await idPhotoRefs(store, "application");
+  return (await store.all<Row>("SELECT * FROM applications ORDER BY n DESC LIMIT 200")).map((r) => ({ ...toApplication(r), idPhotos: photos.get(r.id) ?? [] }));
 }
 
 /** Saves a new application. The interview time must still be free. */
-export async function addApplication(store: Store, now: string, data: ApplicationData, interview: string) {
+export async function addApplication(store: Store, now: string, data: ApplicationData, interview: string, photos: IdFile[] = []) {
   if (!(await openTimes(store, now)).includes(interview)) throw new Failure(409, "That interview time has just been taken. Choose another.");
   if (await store.one("SELECT 1 FROM applications WHERE email = ? AND status IN ('interview', 'interviewed')", data.email))
     throw new Failure(409, "There is already an application for this email. We will be in touch about it.");
   if (await store.one("SELECT 1 FROM users WHERE contact = ?", data.email)) throw new Failure(409, "This email already has an account. Sign in instead.");
+  // One person, one application: the same national ID may not apply again, or apply when already a companion.
+  const held = [
+    ...(await store.all<{ data: string }>("SELECT data FROM applications WHERE status <> 'rejected'")).map((r) => (JSON.parse(r.data) as ApplicationData).nid),
+    ...(await store.all<{ profile: string }>("SELECT profile FROM users WHERE role = 'carer'")).map((r) => (JSON.parse(r.profile || "{}") as { nid?: string }).nid),
+  ];
+  if (held.includes(data.nid)) throw new Failure(409, "This national ID number already has an application or a companion account. Call the desk if this is a mistake.");
   const n = (await store.one<{ n: number }>("SELECT COUNT(*) AS n FROM applications"))!.n;
   const ref = `AP-${1001 + n}`;
+  const id = crypto.randomUUID();
   await store.run(
     "INSERT INTO applications (id, ref, status, email, interview, data, created_at) VALUES (?,?,?,?,?,?,?)",
-    crypto.randomUUID(),
+    id,
     ref,
     "interview",
     data.email,
@@ -146,6 +156,7 @@ export async function addApplication(store: Store, now: string, data: Applicatio
     JSON.stringify(data),
     now,
   );
+  await saveIdPhotos(store, "application", id, photos, now);
   await store.audit(now, data.name, `Applied to be a companion (${ref}), interview ${interview.replace("T", " ")}`);
   return ref;
 }
@@ -240,7 +251,7 @@ export const RECRUITMENT_ACTIONS: Record<string, OfficeAction> = {
       notify?.(
         email,
         "Welcome to Shongeachi",
-        `You have been approved as a Shongeachi companion.\n\nTo sign in, open ${site ?? ""}/#/signin, choose "Email me a link" and type ${email}. Then choose a password.\n\nThe office will call you about your first families.`,
+        `You have been approved as a Shongeachi companion.\n\nTo sign in, open ${site ?? ""}/#/signin, choose "Email me a code" and type ${email}. We email you a code: type it, then choose a password.\n\nThe office will call you about your first families.`,
       );
     },
   },

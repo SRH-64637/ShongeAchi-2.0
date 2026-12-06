@@ -1,5 +1,5 @@
 /*
-  Sign in: a password, or a one-time link sent by email (no password needed).
+  Sign in: a password, or a code sent by email (no password needed).
   Owners and staff confirm a password sign-in with a code sent to their email (FR-09).
   The server decides what the account may see.
 */
@@ -13,7 +13,7 @@ export const homeFor = (role: Role) => (FAMILY_ROLES.includes(role) ? "/family" 
 /** Where each role changes their name, username and password. */
 export const accountFor = (role: Role) => (FAMILY_ROLES.includes(role) ? "/family/account" : role === "carer" ? "/care/profile" : "/account");
 
-type Method = "password" | "link";
+type Method = "password" | "code";
 
 function Problem({ text }: { text: string }) {
   if (!text) return null;
@@ -28,13 +28,14 @@ export function SignIn() {
   const navigate = useNavigate();
   const { signInWith, demo } = useStore();
   const [method, setMethod] = useState<Method>("password");
-  const [step, setStep] = useState<"start" | "code" | "sent">("start");
+  const [step, setStep] = useState<"start" | "code">("start");
+  // The code came without a password: it is the whole sign-in.
+  const [codeOnly, setCodeOnly] = useState(false);
   const [contact, setContact] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [code, setCode] = useState("");
   const [demoCode, setDemoCode] = useState("");
-  const [demoLink, setDemoLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -58,6 +59,7 @@ export function SignIn() {
       if (answer.user) return void navigate(homeFor(answer.user.role));
       setDemoCode(answer.demoCode ?? "");
       setCode("");
+      setCodeOnly(false);
       setStep("code");
     });
   };
@@ -66,18 +68,20 @@ export function SignIn() {
     e.preventDefault();
     if (!/^\d{6,10}$/.test(code)) return setError("Type the code from the email: only its numbers.");
     void run(async () => {
-      const answer = await signInWith("/auth/verify", { contact: contact.trim(), code });
+      const answer = await signInWith("/auth/verify", { contact: contact.trim(), code, reset: codeOnly });
       if (answer.user) navigate(homeFor(answer.user.role));
     });
   };
 
-  const askLink = (e: FormEvent) => {
+  const askCode = (e: FormEvent) => {
     e.preventDefault();
     if (!contact.trim()) return setError("Enter your email or username.");
     void run(async () => {
-      const answer = await api<{ demoLink?: string }>("/auth/link", { contact: contact.trim() });
-      setDemoLink(answer.demoLink ?? "");
-      setStep("sent");
+      const answer = await api<{ demoCode?: string }>("/auth/code", { contact: contact.trim() });
+      setDemoCode(answer.demoCode ?? "");
+      setCode("");
+      setCodeOnly(true);
+      setStep("code");
     });
   };
 
@@ -104,7 +108,7 @@ export function SignIn() {
               }}
               options={[
                 { value: "password", label: "Password" },
-                { value: "link", label: "Email me a link" },
+                { value: "code", label: "Email me a code" },
               ]}
             />
             {method === "password" ? (
@@ -134,12 +138,12 @@ export function SignIn() {
                   Sign in
                 </Button>
                 <p className="text-sm text-mauve">
-                  Forgot your password? Use <strong>Email me a link</strong> above, then set a new one.
+                  Forgot your password? Use <strong>Email me a code</strong> above, then set a new one.
                 </p>
               </form>
             ) : (
-              <form key="link" onSubmit={askLink} noValidate className="space-y-4">
-                <Field label="Email or username" hint="We email you a link that signs you in once. There is no password to type.">
+              <form key="code-ask" onSubmit={askCode} noValidate className="space-y-4">
+                <Field label="Email or username" hint="We email you a code. Type it on the next screen to sign in. There is no password to type.">
                   {(id, hint) => (
                     <input
                       id={id}
@@ -153,7 +157,7 @@ export function SignIn() {
                 </Field>
                 <Problem text={error} />
                 <Button type="submit" size="lg" className="w-full" disabled={busy}>
-                  Email me a sign-in link
+                  Email me a code
                 </Button>
               </form>
             )}
@@ -162,7 +166,11 @@ export function SignIn() {
 
         {step === "code" && (
           <form key="code" onSubmit={withCode} noValidate className="space-y-4">
-            <p className="text-sm">Your password is right. To keep your family's information safe, we also sent a code to your email.</p>
+            <p className="text-sm">
+              {codeOnly
+                ? "If there is an account for what you typed, we sent a code to its email."
+                : "Your password is right. To keep your family's information safe, we also sent a code to your email."}
+            </p>
             {demoCode && (
               <p className="rounded-control bg-amber-tint px-3 py-2 text-sm">
                 Demo account: no email is sent. Your code is{" "}
@@ -196,24 +204,18 @@ export function SignIn() {
           </form>
         )}
 
-        {step === "sent" && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-bold">Check your email</h2>
-            <p className="text-sm">If there is an account for what you typed, we sent it a sign-in link. It works once, for 15 minutes.</p>
-            {demoLink && (
-              <p className="rounded-control bg-amber-tint px-3 py-2 text-sm">
-                Demo account: no email is sent.{" "}
-                <a href={demoLink} className="font-semibold text-plum underline underline-offset-4">
-                  Open the sign-in link
-                </a>
-              </p>
-            )}
-            <Button variant="quiet" onClick={again}>
-              Use a different email
-            </Button>
-          </div>
-        )}
       </Panel>
+      <p className="mt-3 text-sm text-mauve">
+        New here?{" "}
+        <Link to="/book" className="font-semibold text-plum underline">
+          Sign up as a family
+        </Link>{" "}
+        or{" "}
+        <Link to="/apply" className="font-semibold text-plum underline">
+          apply as a companion
+        </Link>
+        .
+      </p>
       <p className="mt-3 text-sm text-mauve">
         Parents: open your own screen with the code your family gave you.{" "}
         <Link to="/parents" className="font-semibold text-plum underline">

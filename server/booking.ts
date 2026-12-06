@@ -18,13 +18,17 @@ import {
   type Booking,
   type BookingData,
   type ParentDetails,
+  validNid,
+  type Candidate,
+  type IdPhotoRef,
 } from "../src/data/booking.ts";
-import { ELDERS_PER_FAMILY, isSpecialised, MAX_ELDERS } from "../src/data/companions.ts";
+import { ELDERS_PER_FAMILY, isSpecialised, LEVELS, MAX_ELDERS } from "../src/data/companions.ts";
 import { PLANS } from "../src/data/plans.ts";
 import type { Cycle, ElderId, FamilyProfile, PlanId } from "../src/data/types.ts";
 import type { Input, OfficeAction } from "./actions.ts";
 import { companionProfile, type Store } from "./db.ts";
 import { Failure, oneOf, text } from "./http.ts";
+import { idPhotoRefs, saveIdPhotos, type IdFile } from "./idphotos.ts";
 import { isEmail } from "./mail.ts";
 
 const list = (value: unknown, allowed: readonly string[]) => (Array.isArray(value) ? value.filter((v): v is string => allowed.includes(v as string)) : []);
@@ -34,6 +38,12 @@ const phone = (value: unknown, missing: string, required = true) => {
   return result;
 };
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+const nidOf = (value: unknown, message: string) => {
+  const nid = text(value, 20, message).replace(/\s/g, "");
+  if (!validNid(nid)) throw new Failure(400, message);
+  return nid;
+};
 
 function readParent(value: unknown, who: "mother" | "father"): ParentDetails {
   const p = (value && typeof value === "object" ? value : {}) as Input;
@@ -50,6 +60,7 @@ function readParent(value: unknown, who: "mother" | "father"): ParentDetails {
   if (!(techLevel >= 1 && techLevel <= 5)) throw new Failure(400, "Choose what your parent can do with a phone.");
   return {
     name: text(p.name, 80, `Enter your ${who}'s full name.`),
+    nid: nidOf(p.nid, `Enter your ${who}'s national ID number (10, 13 or 17 digits).`),
     call: text(p.call, 30) || (who === "mother" ? "Amma" : "Abba"),
     age,
     phone: phone(p.phone, `Enter your ${who}'s phone number, so we can call them.`),
@@ -82,6 +93,7 @@ export function readBooking(input: Input, now: string): BookingData {
     cycle: oneOf<Cycle>(input.cycle ?? "monthly", ["monthly", "quarterly", "yearly"]),
     owner: {
       name: text(owner.name, 80, "Enter your full name."),
+      nid: nidOf(owner.nid, "Enter your national ID number (10, 13 or 17 digits)."),
       email,
       phone: phone(owner.phone, "Enter your phone or WhatsApp number."),
       city: text(owner.city, 60, "Enter the city you live in."),
@@ -104,6 +116,8 @@ export function readBooking(input: Input, now: string): BookingData {
     decisionMaker: text(input.decisionMaker, 120),
     notes: text(input.notes, 1500),
   };
+  if (data.amma.nid === data.abba.nid || data.owner.nid === data.amma.nid || data.owner.nid === data.abba.nid)
+    throw new Failure(400, "Each person needs their own national ID number: you, your mother and your father.");
   if ([data.amma, data.abba].some((p) => p.memory.startsWith("Mild dementia")) && !data.decisionMaker)
     throw new Failure(400, "A parent with dementia needs a named person who decides for them. Enter their name and relation.");
   return data;
@@ -121,7 +135,9 @@ type Row = {
   decided_at: string;
   decided_by: string;
   visit: string;
+  interview: string;
   carer: string;
+  carer_id: string;
   note: string;
 };
 const toBooking = (r: Row): Booking => ({
@@ -135,8 +151,11 @@ const toBooking = (r: Row): Booking => ({
   decidedAt: r.decided_at,
   decidedBy: r.decided_by,
   visit: r.visit,
+  interview: r.interview,
   carer: r.carer,
+  carerId: r.carer_id,
   note: r.note,
+  idPhotos: [],
 });
 
 /** The office sees every booking; a family account sees its own. */
@@ -145,16 +164,19 @@ export async function listBookings(store: Store, user: { id: string; role: strin
     user.role === "admin"
       ? await store.all<Row>("SELECT * FROM bookings ORDER BY n DESC LIMIT 200")
       : await store.all<Row>("SELECT * FROM bookings WHERE user_id = ? ORDER BY n DESC", user.id);
-  return rows.map(toBooking);
+  // The ID card photos are for the office only.
+  const photos = user.role === "admin" ? await idPhotoRefs(store, "booking") : new Map<string, IdPhotoRef[]>();
+  return rows.map((r) => ({ ...toBooking(r), idPhotos: photos.get(r.id) ?? [] }));
 }
 
 /** Saves a request for the account just made. */
-export async function addBooking(store: Store, now: string, userId: string, data: BookingData) {
+export async function addBooking(store: Store, now: string, userId: string, data: BookingData, photos: IdFile[] = []) {
   const n = (await store.one<{ n: number }>("SELECT COUNT(*) AS n FROM bookings"))!.n;
   const ref = `BK-${2001 + n}`;
+  const id = crypto.randomUUID();
   await store.run(
     "INSERT INTO bookings (id, ref, status, user_id, data, specialised, created_at) VALUES (?,?,?,?,?,?,?)",
-    crypto.randomUUID(),
+    id,
     ref,
     "requested",
     userId,
@@ -162,6 +184,7 @@ export async function addBooking(store: Store, now: string, userId: string, data
     needsSpecialist(data),
     now,
   );
+  await saveIdPhotos(store, "booking", id, photos, now);
   await store.audit(now, data.owner.name, `Booked care (${ref}), ${PLANS.find((p) => p.id === data.plan)!.name} plan`);
   return ref;
 }
@@ -240,7 +263,11 @@ async function familyId(store: Store, name: string) {
  * Whether this companion may become the main companion of one more family: the 10-parent limit,
  * and a specialised companion for parents who need one. Throws the reason if not.
  */
-export async function checkCapacity(store: Store, carerId: string, opts: { specialised?: boolean; family?: string } = {}) {
+export async function checkCapacity(
+  store: Store,
+  carerId: string,
+  opts: { specialised?: boolean; family?: string; /** Count other families' pending choices as taken places, except this booking's. */ reserveExcept?: string } = {},
+) {
   const carer = await store.one<{ name: string; profile: string; created_at: Date }>(
     "SELECT name, profile, created_at FROM users WHERE id = ? AND role = 'carer' AND NOT disabled",
     carerId,
@@ -251,10 +278,14 @@ export async function checkCapacity(store: Store, carerId: string, opts: { speci
     carerId,
     opts.family ?? "",
   ))!;
-  if ((n + 1) * ELDERS_PER_FAMILY > MAX_ELDERS)
+  const held =
+    opts.reserveExcept === undefined
+      ? 0
+      : (await store.one<{ n: number }>("SELECT COUNT(*) AS n FROM bookings WHERE status = 'selected' AND carer_id = ? AND id <> ?", carerId, opts.reserveExcept))!.n;
+  if ((n + held + 1) * ELDERS_PER_FAMILY > MAX_ELDERS)
     throw new Failure(
       409,
-      `${carer.name} already looks after ${n * ELDERS_PER_FAMILY} parents. The limit is ${MAX_ELDERS}: choose someone else as main care manager.`,
+      `${carer.name} already looks after ${(n + held) * ELDERS_PER_FAMILY} parents. The limit is ${MAX_ELDERS}: choose someone else as main care manager.`,
     );
   if (opts.specialised && !isSpecialised(companionProfile(carer.profile, new Date(carer.created_at).toISOString().slice(0, 10))))
     throw new Failure(
@@ -264,16 +295,96 @@ export async function checkCapacity(store: Store, carerId: string, opts: { speci
   return carer;
 }
 
-async function bookingOf(store: Store, id: unknown) {
+/** Companions a family may choose: in their line of work for these parents and with room for two more. */
+export async function candidatesFor(store: Store, userId: string): Promise<Candidate[]> {
+  const row = await store.one<Row>("SELECT * FROM bookings WHERE user_id = ? AND status = 'approved' ORDER BY n DESC LIMIT 1", userId);
+  if (!row) return [];
+  const b = toBooking(row);
+  const carers = await store.all<{ id: string; name: string; profile: string; created_at: Date; families: number }>(
+    `SELECT u.id, u.name, u.profile, u.created_at,
+       (SELECT COUNT(*) FROM carer_assignments a WHERE a.user_id = u.id AND a.main)::int
+       + (SELECT COUNT(*) FROM bookings k WHERE k.carer_id = u.id AND k.status = 'selected' AND k.id <> ?)::int AS families
+     FROM users u WHERE u.role = 'carer' AND NOT u.disabled ORDER BY u.name`,
+    b.id,
+  );
+  return carers
+    .map((c) => ({ c, p: companionProfile(c.profile, new Date(c.created_at).toISOString().slice(0, 10)) }))
+    // Full: already looking after (or promised to) as many parents as allowed.
+    .filter(({ c }) => (c.families + 1) * ELDERS_PER_FAMILY <= MAX_ELDERS)
+    .filter(({ p }) => !b.specialised || isSpecialised(p))
+    .map(({ c, p }) => ({
+      id: c.id,
+      name: c.name,
+      level: LEVELS.find((l) => l.id === p.level)?.label ?? "Novice",
+      gender: p.gender ?? "",
+      area: p.area ?? "",
+      sameArea: !!p.area && p.area === b.data.area,
+      languages: p.languages ?? [],
+      skills: p.skills ?? [],
+      priorYears: p.priorYears ?? 0,
+      about: (p.background ?? "").slice(0, 300),
+      specialised: isSpecialised(p),
+      availability: p.availability ?? "",
+    }))
+    .sort((x, y) => Number(y.sameArea) - Number(x.sameArea) || x.name.localeCompare(y.name));
+}
+
+async function bookingOf(store: Store, id: unknown, statuses: Booking["status"][] = ["requested", "approved", "selected"]) {
   const row = await store.one<Row>("SELECT * FROM bookings WHERE id = ?", text(id, 60));
   if (!row) throw new Failure(404, "We can't find that booking.");
-  if (row.status !== "requested") throw new Failure(409, "This booking has already been decided.");
+  if (!statuses.includes(row.status)) throw new Failure(409, "This booking has already been decided.");
   return { ...toBooking(row), userId: row.user_id };
 }
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
+  /** The office accepts the booking after checking the family. The family may then choose a companion. */
+  "booking.approve": {
+    roles: ["admin"],
+    async run({ store, user, now, notify, site }, input) {
+      const b = await bookingOf(store, input.id, ["requested"]);
+      await store.run("UPDATE bookings SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?", now, user.name, b.id);
+      await store.audit(now, user.name, `Approved ${b.ref} for ${b.data.owner.name}: the family may choose a companion`);
+      notify?.(
+        b.data.owner.email,
+        "Your Shongeachi booking is approved",
+        `Good news: we have approved booking ${b.ref}.\n\nSign in to see companions near your parents and choose the one you would like: ${site ?? ""}/#/signin`,
+      );
+    },
+  },
+  /** The family's choice. The office and the companion are told; the office then sets the interview and first visit. */
+  "booking.choose": {
+    roles: ["owner"],
+    async run({ store, user, now, notify }, input) {
+      const b = await bookingOf(store, input.id, ["approved"]);
+      if (b.userId !== user.id) throw new Failure(403, "This is not your booking.");
+      const carerId = text(input.carer, 60, "Choose a companion.");
+      if (!(await candidatesFor(store, user.id)).some((c) => c.id === carerId))
+        throw new Failure(409, "This companion is not available for your parents. Choose someone else.");
+      const carer = await checkCapacity(store, carerId, { specialised: b.specialised, reserveExcept: b.id });
+      const contact = await store.one<{ contact: string }>("SELECT contact FROM users WHERE id = ?", carerId);
+      await store.run("UPDATE bookings SET status = 'selected', carer = ?, carer_id = ? WHERE id = ?", carer.name, carerId, b.id);
+      await store.audit(now, b.data.owner.name, `Chose ${carer.name} for ${b.ref}: the office will set the interview and first visit`);
+      for (const admin of await store.all<{ contact: string }>("SELECT contact FROM users WHERE role = 'admin' AND NOT disabled"))
+        notify?.(
+          admin.contact,
+          `${b.data.owner.name} chose a companion`,
+          `${b.data.owner.name} chose ${carer.name} for ${b.data.amma.name} and ${b.data.abba.name} (${b.ref}). Set the interview and the first visit in Office, Bookings.`,
+        );
+      if (contact)
+        notify?.(
+          contact.contact,
+          "A family chose you",
+          `A family in ${b.data.area} (${b.ref}) chose you as their care manager. The office will contact you to set a time to meet them and the first visit.`,
+        );
+      notify?.(
+        b.data.owner.email,
+        "We have your choice",
+        `You chose ${carer.name}. The office will tell the companion and set a time to meet and the first visit. We will email you.`,
+      );
+    },
+  },
   /** Makes the family from the booking, with its main companion and first visit. */
   "booking.confirm": {
     roles: ["admin"],
@@ -281,8 +392,11 @@ export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
       const b = await bookingOf(store, input.id);
       const visit = text(input.visit, 16, "Choose the day and time of the first visit.");
       if (!TIME.test(visit) || visit.slice(0, 10) <= now.slice(0, 10)) throw new Failure(400, "Choose a first visit from tomorrow.");
-      const main = await checkCapacity(store, text(input.carer, 60, "Choose the main care manager."), { specialised: b.specialised });
-      const mainId = text(input.carer, 60);
+      const interview = text(input.interview, 16, b.carerId ? "Choose a time for the family to meet the companion." : undefined);
+      if (interview && (!TIME.test(interview) || interview.slice(0, 10) <= now.slice(0, 10) || interview > visit))
+        throw new Failure(400, "The interview must be from tomorrow, and before the first visit.");
+      const mainId = text(input.carer, 60) || b.carerId;
+      const main = await checkCapacity(store, text(mainId, 60, "Choose the main care manager."), { specialised: b.specialised });
       const backupId = text(input.backup, 60);
       if (backupId && backupId === mainId) throw new Failure(400, "The backup must be someone else.");
       const profile = await profileFromBooking(store, b.data);
@@ -307,12 +421,14 @@ export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
       }
       const note = text(input.note, 500);
       await store.run(
-        "UPDATE bookings SET status = 'confirmed', family_id = ?, decided_at = ?, decided_by = ?, visit = ?, carer = ?, note = ? WHERE id = ?",
+        "UPDATE bookings SET status = 'confirmed', family_id = ?, decided_at = ?, decided_by = ?, visit = ?, interview = ?, carer = ?, carer_id = ?, note = ? WHERE id = ?",
         id,
         now,
         user.name,
         visit,
+        interview,
         main.name,
+        mainId,
         note,
         b.id,
       );
@@ -325,8 +441,15 @@ export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
       notify?.(
         b.data.owner.email,
         "Your Shongeachi booking is confirmed",
-        `Your care manager is ${main.name}. The first visit is on ${visit.replace("T", " at ")} (Dhaka time).${note ? `\n\n${note}` : ""}\n\nSign in to see your family's page: ${site ?? ""}/#/signin`,
+        `Your care manager is ${main.name}.${interview ? ` You meet ${main.name} on ${interview.replace("T", " at ")} (Dhaka time).` : ""} The first visit is on ${visit.replace("T", " at ")} (Dhaka time).${note ? `\n\n${note}` : ""}\n\nSign in to see your family's page: ${site ?? ""}/#/signin`,
       );
+      const carerContact = await store.one<{ contact: string }>("SELECT contact FROM users WHERE id = ?", mainId);
+      if (carerContact)
+        notify?.(
+          carerContact.contact,
+          "A first visit is set",
+          `${profile.family.name} is now yours.${interview ? ` You meet the family on ${interview.replace("T", " at ")}.` : ""} The first visit is on ${visit.replace("T", " at ")} (Dhaka time).`,
+        );
     },
   },
   "booking.decline": {

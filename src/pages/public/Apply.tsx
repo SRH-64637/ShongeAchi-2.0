@@ -4,6 +4,7 @@
   references and police clearance (server/recruitment.ts).
 */
 import { useEffect, useState, type FormEvent } from "react";
+import { IdPhotoField, type PhotoFile } from "../../components/IdPhotoField";
 import { Choice, FormError, LongText, Section, Text, Ticks, Tick } from "../../components/forms";
 import { Button, ButtonLink, cx, Panel } from "../../components/ui";
 import { AREAS, AVAILABILITY, EDUCATION, GENDERS, LANGUAGES, LEVELS, SKILLS } from "../../data/companions";
@@ -70,6 +71,7 @@ export function Apply() {
   const [f, setF] = useState(blank);
   const [times, setTimes] = useState<string[]>([]);
   const [interview, setInterview] = useState("");
+  const [nidPhoto, setNidPhoto] = useState<PhotoFile | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ ref: string; interview: string } | null>(null);
@@ -86,6 +88,7 @@ export function Apply() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!nidPhoto) return setError("Add a photo of your national ID card.");
     if (!interview) return setError("Choose a time for your interview.");
     if (!f.agree) return setError("Tick the box to agree to the checks. We can't take an application without them.");
     setBusy(true);
@@ -96,6 +99,7 @@ export function Apply() {
         priorYears: f.priorYears === "" ? NaN : Number(f.priorYears),
         references: [f.ref1, f.ref2],
         emergencyContact: f.emergency,
+        nidPhoto,
         interview,
       });
       setDone(answer);
@@ -120,6 +124,7 @@ export function Apply() {
         <p className="mt-2">
           {`Your reference is ${done.ref}. Your interview is on ${dayLong(done.interview)} at ${time(dhakaStamp(done.interview))}, Dhaka time, at our Dhanmondi office.`}
         </p>
+        <p className="mt-2 font-semibold">We have received your information. The admin will get back to you in a couple of days.</p>
         <p className="mt-1 text-sm text-mauve">We emailed this to you. The office will call you if anything changes.</p>
         <ol className="mt-6 space-y-4">
           {[
@@ -173,6 +178,7 @@ export function Apply() {
           <Section title="About you">
             <Text label="Full name, as on your ID" value={f.name} onChange={put("name")} autoComplete="name" />
             <Text label="National ID number" value={f.nid} onChange={put("nid")} inputMode="numeric" hint="10, 13 or 17 digits" />
+            <IdPhotoField label="Photo of your national ID card" value={nidPhoto} onChange={setNidPhoto} />
             <Text label="Date of birth" type="date" value={f.dob} onChange={put("dob")} autoComplete="bday" />
             <Choice label="Gender" value={f.gender} onChange={put("gender")} options={GENDERS} hint="Some parents ask for a woman or a man." />
             <Text label="Mobile number" type="tel" value={f.phone} onChange={put("phone")} autoComplete="tel" />

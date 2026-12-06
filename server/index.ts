@@ -77,7 +77,7 @@ sweep.unref();
 
 server.listen(config.port, config.host, () => {
   console.log(`Shongeachi on http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}${config.demo ? "  (demo mode)" : ""}`);
-  if (!config.demo && !canMail(config.mail)) console.warn("No mail service: sign-in links and codes are printed here. Set BREVO_API_KEY and MAIL_FROM.");
+  if (!config.demo && !canMail(config.mail)) console.warn("No mail service: sign-in links and codes are printed here. Set SMTP_HOST, SMTP_USER, SMTP_PASS and MAIL_FROM (or BREVO_API_KEY).");
   if (!config.reader.key) console.warn("No GEMINI_API_KEY: reading prescriptions and receipts is switched off.");
 });
 

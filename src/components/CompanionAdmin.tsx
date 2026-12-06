@@ -2,6 +2,7 @@
   Office, administrator: people applying to be companions, and the companions we have.
   An applicant becomes a companion only after the interview and every check (server/recruitment.ts).
 */
+import { IdPhotoLink } from "./IdPhotoLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { CHECKS, IDEAL_ELDERS, isSpecialised, LEVELS, MAX_ELDERS, suggestLevel, tenure, type Application, type CheckId } from "../data/companions";
 import type { CarerAdmin } from "../data/types";
@@ -60,6 +61,7 @@ function Details({ a, today }: { a: Application; today: string }) {
   const d = a.data;
   const rows: [string, ReactNode][] = [
     ["National ID", d.nid],
+    ["ID card photo", <IdPhotoLink photos={a.idPhotos} who="companion" />],
     ["Date of birth", `${d.dob} (${age(d.dob, today)} years)`],
     ["Gender", d.gender],
     ["Phone", <Tel number={d.phone} />],

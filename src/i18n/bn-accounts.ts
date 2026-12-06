@@ -2,7 +2,7 @@
 export const ACCOUNTS_TEXT = String.raw`
 How to sign in | কীভাবে সাইন ইন করবেন
 Password | পাসওয়ার্ড
-Email me a link | ইমেইলে লিংক পাঠান
+Email me a code | ইমেইলে কোড পাঠান
 Email or username | ইমেইল বা ইউজারনেম
 Enter your email or username. | আপনার ইমেইল বা ইউজারনেম লিখুন।
 Enter your password. | আপনার পাসওয়ার্ড লিখুন।
@@ -10,8 +10,8 @@ Show | দেখান
 Hide | লুকান
 Forgot your password? Use | পাসওয়ার্ড ভুলে গেছেন? ওপরের
 above, then set a new one. | ব্যবহার করুন, তারপর নতুন একটি দিন।
-We email you a link that signs you in once. There is no password to type. | আমরা ইমেইলে একটি লিংক পাঠাই, যা দিয়ে একবার সাইন ইন করা যায়। পাসওয়ার্ড লিখতে হয় না।
-Email me a sign-in link | সাইন-ইন লিংক ইমেইল করুন
+We email you a code. Type it on the next screen to sign in. There is no password to type. | আমরা ইমেইলে একটি কোড পাঠাই। সাইন ইন করতে পরের পর্দায় সেটি লিখুন। পাসওয়ার্ড লিখতে হয় না।
+If there is an account for what you typed, we sent a code to its email. | যা লিখেছেন তার অ্যাকাউন্ট থাকলে আমরা সেই ইমেইলে একটি কোড পাঠিয়েছি।
 Your password is right. To keep your family's information safe, we also sent a code to your email. | পাসওয়ার্ড ঠিক আছে। আপনার পরিবারের তথ্য নিরাপদ রাখতে আপনার ইমেইলে একটি কোডও পাঠিয়েছি।
 Demo account: no email is sent. Your code is | নমুনা অ্যাকাউন্ট: কোনো ইমেইল পাঠানো হয় না। আপনার কোড
 It lasts 10 minutes. | মেয়াদ ১০ মিনিট।

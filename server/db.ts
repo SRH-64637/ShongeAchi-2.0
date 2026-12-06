@@ -230,6 +230,7 @@ const DATA_TABLES = [
   "desk_steps",
   "desk_closed",
   "leads",
+  "id_photos",
   "applications",
   "bookings",
   "audit",

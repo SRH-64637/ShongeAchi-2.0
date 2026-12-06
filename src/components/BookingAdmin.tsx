@@ -4,7 +4,7 @@
   specialised companion can only go to one; nobody can take more than 10 parents.
 */
 import { useState, type ReactNode } from "react";
-import { monthlyFee, PHONE_USE, specialistReason, VISIT_LENGTHS, type Booking, type ParentDetails } from "../data/booking";
+import { monthlyFee, PHONE_USE, specialistReason, VISIT_LENGTHS, type Booking, type IdPhotoRef, type ParentDetails } from "../data/booking";
 import { isSpecialised, LEVELS, MAX_ELDERS } from "../data/companions";
 import { PLANS } from "../data/plans";
 import type { CarerAdmin } from "../data/types";
@@ -12,9 +12,16 @@ import { dayLong, dhakaStamp, stamp, time } from "../lib/format";
 import { useStore } from "../state/store";
 import { Load } from "./CompanionAdmin";
 import { Button, cx, inputClass, PanelHeader } from "./ui";
+import { IdPhotoLink } from "./IdPhotoLink";
 import { Tel } from "./Tel";
 
-const STATUS: Record<Booking["status"], string> = { requested: "Waiting", confirmed: "Confirmed", declined: "Declined" };
+const STATUS: Record<Booking["status"], string> = {
+  requested: "Waiting for approval",
+  approved: "Family is choosing",
+  selected: "Companion chosen: set the schedule",
+  confirmed: "Confirmed",
+  declined: "Declined",
+};
 /** The start of the time of day the family asked for. */
 const startOf = (timeOfDay: string) => (timeOfDay.startsWith("Afternoon") ? "14:00" : timeOfDay.startsWith("Evening") ? "17:00" : "10:00");
 
@@ -33,7 +40,7 @@ function Pairs({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-function Parent({ title, p }: { title: string; p: ParentDetails }) {
+function Parent({ title, p, photos, who }: { title: string; p: ParentDetails; photos: IdPhotoRef[]; who: string }) {
   const reason = specialistReason(p);
   return (
     <div>
@@ -44,6 +51,8 @@ function Parent({ title, p }: { title: string; p: ParentDetails }) {
       <Pairs
         rows={[
           ["Name", `${p.name} (${p.call}), ${p.age}`],
+          ["National ID", p.nid ?? "Not given"],
+          ["ID card photo", <IdPhotoLink photos={photos} who={who} />],
           ["Phone", p.phone && <Tel number={p.phone} />],
           ["Conditions", [...p.conditions, p.otherConditions].filter(Boolean).join(", ") || "None given"],
           ["Allergies", p.allergies],
@@ -70,10 +79,11 @@ function Confirm({ b }: { b: Booking }) {
   const ranked = [...state.carers].sort(
     (x, y) => Number(fits(y)) - Number(fits(x)) || Number(y.profile.area === b.data.area) - Number(x.profile.area === b.data.area) || x.elders - y.elders,
   );
-  const [carer, setCarer] = useState(ranked.find(fits)?.id ?? "");
+  const [carer, setCarer] = useState(b.carerId || (ranked.find(fits)?.id ?? ""));
   const [backup, setBackup] = useState("");
   const tomorrow = nowStamp.slice(0, 10) < b.data.firstVisit ? b.data.firstVisit : "";
   const [visit, setVisit] = useState(tomorrow ? `${tomorrow}T${startOf(b.data.timeOfDay)}` : "");
+  const [interview, setInterview] = useState("");
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -86,8 +96,24 @@ function Confirm({ b }: { b: Booking }) {
 
   return (
     <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-2">
+      {b.status === "requested" && (
+        <div className="space-y-2">
+          <h5 className="text-sm font-semibold">Check the national ID numbers, then approve</h5>
+          <p className="text-sm">Once approved, the family can see companions near their parents and choose one. You and the companion are told when they do.</p>
+          <Button size="sm" disabled={busy} onClick={() => void run("booking.approve", {}, "Approved. The family has been emailed and can now choose a companion.")}>
+            Approve the booking
+          </Button>
+        </div>
+      )}
+      {b.status === "approved" && (
+        <div className="space-y-2">
+          <h5 className="text-sm font-semibold">Approved</h5>
+          <p className="text-sm">Waiting for the family to choose a companion. You will be emailed when they do.</p>
+        </div>
+      )}
+      {b.status === "selected" && (
       <div className="space-y-3">
-        <h5 className="text-sm font-semibold">Confirm and make the family</h5>
+        <h5 className="text-sm font-semibold">{`The family chose ${b.carer}. Set the interview and first visit`}</h5>
         <div>
           <label className="block text-sm font-semibold" htmlFor={`main-${b.id}`}>
             Care manager
@@ -124,6 +150,12 @@ function Confirm({ b }: { b: Booking }) {
           </select>
         </div>
         <div>
+          <label className="block text-sm font-semibold" htmlFor={`interview-${b.id}`}>
+            Interview: the family meets the companion (Dhaka time)
+          </label>
+          <input id={`interview-${b.id}`} type="datetime-local" className={`${inputClass} max-w-64`} value={interview} onChange={(e) => setInterview(e.target.value)} />
+        </div>
+        <div>
           <label className="block text-sm font-semibold" htmlFor={`visit-${b.id}`}>
             First visit (Dhaka time)
           </label>
@@ -137,12 +169,13 @@ function Confirm({ b }: { b: Booking }) {
         </div>
         <Button
           size="sm"
-          disabled={busy || !carer || !visit}
-          onClick={() => void run("booking.confirm", { carer, backup, visit, note }, "Confirmed. The family's page is live and they have been emailed.")}
+          disabled={busy || !carer || !visit || !interview}
+          onClick={() => void run("booking.confirm", { carer, backup, visit, interview, note }, "Confirmed. The family's page is live and they have been emailed.")}
         >
-          Confirm the booking
+          Confirm the schedule
         </Button>
       </div>
+      )}
       <div>
         <label className="block text-sm font-semibold" htmlFor={`decline-${b.id}`}>
           Can't take it
@@ -172,8 +205,9 @@ function Confirm({ b }: { b: Booking }) {
 export function Bookings() {
   const { state } = useStore();
   const [showDecided, setShowDecided] = useState(false);
-  const waiting = state.bookings.filter((b) => b.status === "requested");
-  const decided = state.bookings.filter((b) => b.status !== "requested");
+  const isOpen = (b: Booking) => ["requested", "approved", "selected"].includes(b.status);
+  const waiting = state.bookings.filter(isOpen);
+  const decided = state.bookings.filter((b) => !isOpen(b));
 
   const card = (b: Booking) => {
     const d = b.data;
@@ -201,7 +235,7 @@ export function Bookings() {
                 {STATUS[b.status]}
               </span>
               <span className="text-mauve">
-                {b.status === "requested"
+                {b.status === "requested" || b.status === "approved" || b.status === "selected"
                   ? `Booked ${stamp(b.createdAt)}`
                   : b.status === "confirmed"
                     ? `${dayLong(b.visit)} at ${time(dhakaStamp(b.visit))}, with ${b.carer}`
@@ -214,6 +248,8 @@ export function Bookings() {
               <Pairs
                 rows={[
                   ["Booked by", `${d.owner.name}, ${d.owner.relation.toLowerCase()}, in ${d.owner.city}`],
+                  ["National ID", d.owner.nid ?? "Not given"],
+                  ["ID card photo", <IdPhotoLink photos={b.idPhotos} who="owner" />],
                   ["Email", d.owner.email],
                   ["Phone", d.owner.phone && <Tel number={d.owner.phone} />],
                   ["Home", `${d.home}, ${d.area}`],
@@ -229,12 +265,12 @@ export function Bookings() {
               />
             </div>
             <div className="space-y-3">
-              <Parent title="Mother" p={d.amma} />
-              <Parent title="Father" p={d.abba} />
+              <Parent title="Mother" p={d.amma} photos={b.idPhotos} who="amma" />
+              <Parent title="Father" p={d.abba} photos={b.idPhotos} who="abba" />
             </div>
           </div>
-          {b.status === "requested" && <Confirm b={b} />}
-          {b.status !== "requested" && b.note && <p className="mt-3 text-sm whitespace-pre-line">{b.note}</p>}
+          {isOpen(b) && <Confirm b={b} />}
+          {!isOpen(b) && b.note && <p className="mt-3 text-sm whitespace-pre-line">{b.note}</p>}
         </details>
       </li>
     );

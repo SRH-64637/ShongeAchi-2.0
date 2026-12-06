@@ -2,6 +2,7 @@
   Companions (care managers): their experience tags, how many parents each may serve, and what an
   application collects. Shared by the server (which enforces it) and the screens (which explain it).
 */
+import type { IdPhotoRef } from "./booking.ts";
 
 export type CompanionLevel = "novice" | "experienced" | "senior";
 
@@ -119,6 +120,8 @@ export interface Application {
   decidedAt: string;
   decidedBy: string;
   data: ApplicationData;
+  /** The photo of their ID card, opened at /api/id-photo/<id>. */
+  idPhotos: IdPhotoRef[];
 }
 
 /** A companion's own record, kept with their account. Only the office changes it, except name and username. */

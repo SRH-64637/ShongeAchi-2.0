@@ -8,7 +8,8 @@
                                       staff then get a 6-digit code by email (FR-09)
   POST /api/auth/verify               the code from the email (6 digits; with Supabase Auth, as many as it sends)
   POST /api/auth/supabase             a link that came back through Supabase's own page, with its access token
-  POST /api/auth/link, link/verify    passwordless: a one-time sign-in link by email
+  POST /api/auth/code, /auth/verify   passwordless: a code by email, typed on the sign-in page
+  POST /api/auth/link, link/verify    (older) a one-time sign-in link by email
   POST /api/account/password, update  your own password, name and username
   POST /api/location, location/stop   a companion on duty shares where they are, or stops
   POST /api/auth/logout               sign out
@@ -20,6 +21,7 @@
   POST /api/book                      public: book care, making the family's account (then signed in)
   GET  /api/documents/<id>/file       an uploaded file
   GET  /api/media/<id>                a voice note or receipt photo (?download for a file)
+  GET  /api/id-photo/<id>             a photo of an ID card, for the office only
   GET  /api/export                    the family's data
   POST /api/read-document             read a prescription or receipt (documents.ts)
   Demo mode only:
@@ -34,6 +36,7 @@ import type { CheckState, ElderId } from "../src/data/types.ts";
 import { ACTIONS, documentFile, OFFICE_ACTIONS, setDemoCheck, type User } from "./actions.ts";
 import { sha, USERS, type Store } from "./db.ts";
 import { readDocument, type ReaderConfig } from "./documents.ts";
+import { idPhotoFile, readIdPhotos } from "./idphotos.ts";
 import { mediaFile } from "./media.ts";
 import { shareLocation, stopSharing } from "./locations.ts";
 import { checkSource, clientIp, cookie, Failure, limit, oneOf, readJson, send, text } from "./http.ts";
@@ -75,6 +78,8 @@ const idleLimit = (role: Role) => (FAMILY_ROLES.includes(role) ? 7 * 24 * 60 * M
 export const LONGEST_SESSION = 7 * 24 * 60 * MINUTE;
 /** FR-09: these roles confirm a password sign-in with a code sent to their email. */
 const SECOND_STEP: Role[] = ["owner", "carer", "desk", "lead", "admin"];
+/** The README's test family user and test companion, and the sample administrator and desk operator: outside production, the password alone signs them in. */
+const TEST_ACCOUNTS = ["testuser", "testcompanion", "admin", "imran"];
 
 /** The demo day is fixed; its time of day follows the chosen morning-call situation. */
 const CLOCK: Record<CheckState, string> = { received: "09:14", waiting: "08:20", missed: "09:46", unknown: "09:30" };
@@ -120,6 +125,15 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
     );
     return code;
   }
+
+  /** With Supabase, which makes and checks the codes: this row only says a code was asked for, valid for 10 minutes. */
+  const holdSupabaseCode = (userId: string) =>
+    store.run(
+      "INSERT INTO login_codes (user_id, code_hash, expires_at, attempts) VALUES (?,?,?,0) ON CONFLICT (user_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0",
+      userId,
+      IN_SUPABASE,
+      Date.now() + 10 * MINUTE,
+    );
 
   /** The account's Supabase user, linked the first time it is needed. */
   async function authIdOf(account: { id: string; contact: string }) {
@@ -293,6 +307,19 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
         });
         return res.end(file.body);
       }
+      const idPhoto = /^\/id-photo\/(i-[a-f0-9-]{1,20})$/.exec(path);
+      if (idPhoto) {
+        const who = need("admin");
+        const file = await idPhotoFile(store, who, idPhoto[1], await nowOf(null));
+        res.writeHead(200, {
+          "Content-Type": file.mime,
+          "Content-Length": file.body.length,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Disposition": `inline; filename="${file.name}"`,
+        });
+        return res.end(file.body);
+      }
       if (path === "/export") {
         const who = need("owner");
         const open = needFamily();
@@ -318,7 +345,7 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
     }
 
     // Documents, receipt photos and voice notes come as base64 inside the JSON.
-    const big = ["/actions/document.add", "/actions/expense.add", "/actions/visit.save"].includes(path);
+    const big = ["/actions/document.add", "/actions/expense.add", "/actions/visit.save", "/book", "/apply"].includes(path);
     const input = await readJson(req, big ? 9 * 1024 * 1024 : 1024 * 1024);
 
     if (path === "/auth/password") {
@@ -332,16 +359,10 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       // Checked even when there is no account, so the answer takes as long either way.
       const right = await passwordRight(account, password);
       if (!account || !right) throw new Failure(401, "That email, username or password is not right.");
-      if (!SECOND_STEP.includes(account.role)) return signIn(req, res, account.id);
+      if (!SECOND_STEP.includes(account.role) || (process.env.NODE_ENV !== "production" && TEST_ACCOUNTS.includes(account.id))) return signIn(req, res, account.id);
       // FR-09: owners and staff also type a code sent to their email.
       if (auth) {
-        // Supabase makes and checks the code; this row only says the password step was passed, for 10 minutes.
-        await store.run(
-          "INSERT INTO login_codes (user_id, code_hash, expires_at, attempts) VALUES (?,?,?,0) ON CONFLICT (user_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0",
-          account.id,
-          IN_SUPABASE,
-          Date.now() + 10 * MINUTE,
-        );
+        await holdSupabaseCode(account.id);
         if (sampleAccount(account.id)) return send(res, 200, { second: true, demoCode: (await auth.make(account.contact)).code });
         await emailSignIn(account.contact);
         return send(res, 200, { second: true });
@@ -369,7 +390,7 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
           throw wrong;
         }
         await store.run("DELETE FROM login_codes WHERE user_id = ?", row.user_id);
-        return signIn(req, res, row.user_id);
+        return signIn(req, res, row.user_id, input.reset === true);
       }
       const userId = await store.transaction(async () => {
         const row = await store.one<{ user_id: string; code_hash: string; expires_at: number; attempts: number }>(
@@ -387,7 +408,30 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
         return row.user_id;
       });
       if (!userId) throw wrong;
-      return signIn(req, res, userId);
+      // "Email me a code" (no password typed): for 15 minutes a new password may be set without the old one.
+      return signIn(req, res, userId, input.reset === true);
+    }
+
+    // Sign in with only a code sent to the email: no password and no link. The code is typed on the sign-in page.
+    if (path === "/auth/code") {
+      limit(`code:${from}`, 10);
+      const contact = text(input.contact, 120, "Enter your email or username.").toLowerCase();
+      limit(`code:${contact}`, 3);
+      const account = await accountOf(contact);
+      let demoCode: string | undefined;
+      if (account && auth) {
+        await authIdOf(account);
+        await holdSupabaseCode(account.id);
+        if (sampleAccount(account.id)) demoCode = (await auth.make(account.contact)).code;
+        else await emailSignIn(account.contact);
+      } else if (account) {
+        const code = await makeCode(account.id);
+        if (canMail(mail)) void sendSignInCode(mail, account.contact, code);
+        else console.log(`[sign-in] code for ${account.contact}: ${code}`);
+        if (demo) demoCode = code;
+      }
+      // The same answer either way, so nobody can find out who has an account.
+      return send(res, 200, { sent: true, demoCode });
     }
 
     if (path === "/auth/link") {
@@ -538,7 +582,8 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       const now = await nowOf(null);
       const data = readApplication(input, now);
       const interview = text(input.interview, 16, "Choose a time for your interview.");
-      const ref = await store.transaction(() => addApplication(store, now, data, interview));
+      const photos = readIdPhotos({ companion: input.nidPhoto }, { companion: "your" });
+      const ref = await store.transaction(() => addApplication(store, now, data, interview, photos));
       void sendMail(
         mail,
         data.email,
@@ -546,6 +591,8 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
         `Thank you for applying to be a Shongeachi companion, ${data.name}.
 
 Your interview: ${interview.replace("T", " at ")} (Dhaka time), at our office. Bring your national ID card and any certificates.
+
+We have received your information. The admin will get back to you in a couple of days, after the interview and the checks.
 
 Your reference: ${ref}. To change the time, reply to this email or call the desk.`,
       );
@@ -556,6 +603,7 @@ Your reference: ${ref}. To change the time, reply to this email or call the desk
       limit(`book:${from}`, 10);
       const now = await nowOf(null);
       const data = readBooking(input, now);
+      const photos = readIdPhotos(input.idPhotos, { owner: "your", amma: "your mother's", abba: "your father's" });
       const password = typeof input.password === "string" ? input.password : "";
       const weak = weakPassword(password, data.owner.email);
       if (weak) throw new Failure(400, weak);
@@ -573,13 +621,13 @@ Your reference: ${ref}. To change the time, reply to this email or call the desk
           await freeUsername(store, data.owner.name),
           hash,
         );
-        return { userId: id, ref: await addBooking(store, now, id, data) };
+        return { userId: id, ref: await addBooking(store, now, id, data, photos) };
       });
       if (auth)
         try {
           await auth.setPassword(await authIdOf({ id: userId, contact: data.owner.email }), password);
         } catch (error) {
-          // The booking stands. Without a password they sign in with "Email me a link" and choose one.
+          // The booking stands. Without a password they sign in with "Email me a code" and choose one.
           console.error("[book]", (error as Error).message);
           await store.run("UPDATE users SET password_hash = NULL WHERE id = ?", userId);
         }
@@ -589,7 +637,9 @@ Your reference: ${ref}. To change the time, reply to this email or call the desk
         `Your Shongeachi booking ${ref}`,
         `Thank you, ${data.owner.name}. We have your booking ${ref} for ${data.amma.name} and ${data.abba.name}.
 
-The office will choose a care manager and confirm the first visit within a working day. You can follow it when you sign in: ${siteOf(req)}/#/signin`,
+We have received your information. The admin will get back to you in a couple of days. Once your booking is approved, you choose a care manager near your parents, and the office sets a time to meet them and the first visit.
+
+You can follow it when you sign in: ${siteOf(req)}/#/signin`,
       );
       // The new account is signed in, to follow the booking.
       return signIn(req, res, userId);

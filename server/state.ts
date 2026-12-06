@@ -5,7 +5,7 @@
 import type { Role } from "../src/data/rules.ts";
 import type { CareItem, Draft, ElderId, FamilyWork, LedgerLine, Medicine, ServerState } from "../src/data/types.ts";
 import { DEFAULT_SETTINGS, type Store } from "./db.ts";
-import { listBookings } from "./booking.ts";
+import { candidatesFor, listBookings } from "./booking.ts";
 import { allMedia, familyMedia } from "./media.ts";
 import { companionPositions, sharingSince } from "./locations.ts";
 import { listRequests } from "./requests.ts";
@@ -179,6 +179,7 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
     account,
     applications,
     bookings,
+    candidates,
     media,
     everyMedia,
     everyLedger,
@@ -261,6 +262,7 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
       : none(null),
     office ? listApplications(store) : none([]),
     user && (office || role === "owner") ? listBookings(store, user) : none([]),
+    user && role === "owner" ? candidatesFor(store, user.id) : none([]),
     family && role ? familyMedia(store, family, role) : none([]),
     office ? allMedia(store) : none([]),
     office ? allLedger(store) : none([]),
@@ -289,6 +291,7 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
     parentCode: code,
     applications,
     bookings,
+    candidates,
     media,
     allMedia: everyMedia,
     allLedger: everyLedger,

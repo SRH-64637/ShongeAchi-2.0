@@ -2,17 +2,94 @@
   A family account with no family open yet: someone who has just booked, or a member not yet
   added to a family. Shows the booking and what happens next.
 */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Logo } from "../../components/Logo";
 import { SignOutButton } from "../../components/SignOutButton";
-import { ButtonLink, Panel, PanelHeader } from "../../components/ui";
-import { VISIT_LENGTHS } from "../../data/booking";
+import { Button, ButtonLink, Panel, PanelHeader } from "../../components/ui";
+import { VISIT_LENGTHS, type Booking, type Candidate } from "../../data/booking";
 import { PLANS } from "../../data/plans";
 import { LangToggle } from "../../i18n/LangToggle";
 import { translate } from "../../i18n/translate";
 import { dayLong, dhakaStamp, time } from "../../lib/format";
 import { useStore } from "../../state/store";
+
+function Choose({ booking }: { booking: Booking }) {
+  const { state, act, toast } = useStore();
+  const [others, setOthers] = useState(false);
+  const [busy, setBusy] = useState<string>("");
+  const near = state.candidates.filter((c) => c.sameArea);
+  const shown = others || near.length === 0 ? state.candidates : near;
+  const pick = async (c: Candidate) => {
+    if (!window.confirm(`Choose ${c.name}? The office and ${c.name} will be told, and the office will set a time to meet and the first visit.`)) return;
+    setBusy(c.id);
+    if (await act("booking.choose", { id: booking.id, carer: c.id })) toast(`You chose ${c.name}. The office has been told.`);
+    setBusy("");
+  };
+  return (
+    <>
+      <p className="mt-2">{`Your booking is approved. Choose the companion you would like for ${booking.data.amma.name} and ${booking.data.abba.name}. These are people who work in ${booking.data.area} and have room for another family.`}</p>
+      {state.candidates.length === 0 && (
+        <Panel as="div" className="mt-4 p-5">
+          <p>No companion is free right now for your parents' needs. The office will contact you within a couple of days.</p>
+        </Panel>
+      )}
+      {near.length === 0 && state.candidates.length > 0 && (
+        <p className="mt-3 text-sm text-mauve">{`No companion lives in ${booking.data.area} with room for you, so these are from nearby areas.`}</p>
+      )}
+      <ul className="mt-4 space-y-3">
+        {shown.map((c) => (
+          <li key={c.id}>
+            <Panel as="div" className="p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-lg font-bold">{c.name}</p>
+                  <p className="text-sm text-mauve">{[c.level, c.gender, c.area && `${c.area}${c.sameArea ? " (your parents' area)" : ""}`].filter(Boolean).join(" · ")}</p>
+                </div>
+                <Button size="sm" disabled={!!busy} onClick={() => void pick(c)}>
+                  {busy === c.id ? "Choosing" : "Choose"}
+                </Button>
+              </div>
+              <dl className="mt-2 grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                <dt className="text-mauve">Experience</dt>
+                <dd>{c.priorYears ? `${c.priorYears} years of care work` : "New to care work, trained by Shongeachi"}</dd>
+                {c.languages.length > 0 && (
+                  <>
+                    <dt className="text-mauve">Languages</dt>
+                    <dd>{c.languages.join(", ")}</dd>
+                  </>
+                )}
+                {c.skills.length > 0 && (
+                  <>
+                    <dt className="text-mauve">Skills</dt>
+                    <dd>{c.skills.join(", ")}</dd>
+                  </>
+                )}
+                {c.availability && (
+                  <>
+                    <dt className="text-mauve">Available</dt>
+                    <dd>{c.availability}</dd>
+                  </>
+                )}
+                {c.about && (
+                  <>
+                    <dt className="text-mauve">About</dt>
+                    <dd>{c.about}</dd>
+                  </>
+                )}
+              </dl>
+            </Panel>
+          </li>
+        ))}
+      </ul>
+      {near.length > 0 && state.candidates.length > near.length && (
+        <Button className="mt-3" variant="quiet" onClick={() => setOthers(!others)} aria-expanded={others}>
+          {others ? "Show only my parents' area" : "Show companions from other areas too"}
+        </Button>
+      )}
+    </>
+  );
+}
 
 export function BookingStatus() {
   const { state, user, demo } = useStore();
@@ -35,7 +112,7 @@ export function BookingStatus() {
       </header>
       <main className="mx-auto max-w-3xl px-4 py-8">
         <h1 tabIndex={-1} className="display text-3xl">
-          {booking ? (booking.status === "declined" ? "We can't take your booking" : "Your booking") : `Welcome, ${user?.name.split(" ")[0] ?? ""}`}
+          {booking ? (booking.status === "declined" ? "We can't take your booking" : booking.status === "approved" ? "Choose your companion" : "Your booking") : `Welcome, ${user?.name.split(" ")[0] ?? ""}`}
         </h1>
 
         {!booking && (
@@ -50,14 +127,15 @@ export function BookingStatus() {
         {booking && booking.status === "requested" && (
           <>
             <p className="mt-2">
-              {`Thank you. Your reference is ${booking.ref}. The office is choosing a care manager for ${booking.data.amma.name} and ${booking.data.abba.name}, and will confirm the first visit within a working day.`}
+              {`We have received your information. Your reference is ${booking.ref}. The admin will check it and get back to you in a couple of days.`}
             </p>
             {demo && <p className="mt-1 text-sm text-mauve">Demo mode: sign in as the administrator and open Office, Bookings, to confirm it.</p>}
             <ol className="mt-5 space-y-3">
               {[
                 ["Booking received", "Your details and your parents' needs are with the office."],
-                ["We choose your care manager", "Close to your parents, with room in their week, and trained for what your parents need."],
-                ["First visit confirmed", "We email you the day, time and your care manager's name. This page becomes your family's page."],
+                ["The office approves", "We check the national ID numbers and your parents' needs. You get an email."],
+                ["You choose a companion", "See companions near your parents, with their experience, and pick one. We tell them and the office."],
+                ["Interview and first visit", "The office sets a time for you to meet your companion, and the first visit. This page becomes your family's page."],
               ].map(([title, body], i) => (
                 <li key={title} className="flex gap-3">
                   <span
@@ -73,6 +151,14 @@ export function BookingStatus() {
               ))}
             </ol>
           </>
+        )}
+
+        {booking && booking.status === "approved" && <Choose booking={booking} />}
+
+        {booking && booking.status === "selected" && (
+          <Panel as="div" className="mt-4 p-5">
+            <p>{`You chose ${booking.carer}. The office and ${booking.carer} have been told. The office will email you a time to meet and the day of the first visit.`}</p>
+          </Panel>
         )}
 
         {booking && booking.status === "declined" && (
@@ -107,7 +193,13 @@ export function BookingStatus() {
               {booking.status === "confirmed" && (
                 <>
                   <dt className="text-mauve">Confirmed</dt>
-                  <dd>{`${dayLong(booking.visit)} at ${time(dhakaStamp(booking.visit))}, with ${booking.carer}`}</dd>
+                  <dd>{`First visit ${dayLong(booking.visit)} at ${time(dhakaStamp(booking.visit))}, with ${booking.carer}`}</dd>
+                  {booking.interview && (
+                    <>
+                      <dt className="text-mauve">Meeting</dt>
+                      <dd>{`${dayLong(booking.interview)} at ${time(dhakaStamp(booking.interview))}`}</dd>
+                    </>
+                  )}
                 </>
               )}
             </dl>

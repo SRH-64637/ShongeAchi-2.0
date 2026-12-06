@@ -202,4 +202,16 @@ export const MIGRATIONS: string[][] = [
 
   // 11: sign-in through Supabase Auth. Each account is linked to its Supabase user when first needed.
   [`ALTER TABLE users ADD COLUMN auth_id TEXT UNIQUE`],
+
+  // 12: a family picks its own companion once the office approves the booking; the office then sets an interview.
+  [`ALTER TABLE bookings ADD COLUMN carer_id TEXT NOT NULL DEFAULT '', ADD COLUMN interview TEXT NOT NULL DEFAULT ''`],
+
+  // 13: photos of national ID cards, sent with a booking or an application. Only the office opens them.
+  [
+    `CREATE TABLE id_photos (
+      id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref_id TEXT NOT NULL, who TEXT NOT NULL, mime TEXT NOT NULL,
+      size INTEGER NOT NULL, body BYTEA NOT NULL, at TEXT NOT NULL
+    )`,
+    `CREATE INDEX id_photos_ref ON id_photos (kind, ref_id)`,
+  ],
 ];

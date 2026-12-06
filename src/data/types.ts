@@ -1,4 +1,4 @@
-import type { Booking } from "./booking.ts";
+import type { Booking, Candidate } from "./booking.ts";
 import type { Application, CompanionLevel, CompanionProfile } from "./companions.ts";
 
 export type ElderId = "amma" | "abba";
@@ -428,6 +428,8 @@ export interface ServerState {
   applications: Application[];
   /** Bookings: the office sees all, a family account its own. */
   bookings: Booking[];
+  /** A family whose booking the office approved: companions it may choose, in its area, with room for more families. */
+  candidates: Candidate[];
   check: CheckState;
   items: CareItem[];
   ledger: LedgerLine[];
