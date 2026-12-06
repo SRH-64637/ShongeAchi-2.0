@@ -10,6 +10,8 @@ const scrypt = (password: string, salt: Buffer, length: number, options: ScryptO
 const COST = 16384;
 const LENGTH = 32;
 export const MIN_PASSWORD = 8;
+/** Kept in the password column when Supabase Auth holds the password. */
+export const IN_SUPABASE = "supabase";
 
 export async function hashPassword(password: string) {
   const salt = randomBytes(16);

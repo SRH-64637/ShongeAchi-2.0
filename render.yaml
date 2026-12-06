@@ -37,9 +37,13 @@ services:
         sync: false
       - key: SMTP_PASS
         sync: false
-      # Type 1 to let the two test accounts (user@test.com, companion@test.com) sign in with the password alone.
-      # Leave it out to turn that off. Staff accounts never skip the emailed code.
+      # Type 1 to let the test family and companion accounts (user@test.com, user2@test.com, companion@test.com,
+      # companion2@test.com) sign in with the password alone. Leave it out to turn that off.
       - key: ALLOW_TEST_ACCOUNTS
+        sync: false
+      # Type 1 to let the test administrator (admin@test.com) do the same. It can open every family's records and
+      # ID photos, so remove this setting before real families use the site. Other staff never skip the code.
+      - key: ALLOW_TEST_ADMIN
         sync: false
       - key: GEMINI_API_KEY
         sync: false

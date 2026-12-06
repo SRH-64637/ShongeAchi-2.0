@@ -9,16 +9,16 @@
   npm run user -- join <email> <family>                        a family account joins a family
   npm run user -- assign <email> <family> [main]               a care manager serves a family (main or backup)
   npm run user -- unassign <email> <family>
-  TEST_PASSWORD=... npm run user -- test                       adds the test family user and test companion (user@test.com, companion@test.com)
+  TEST_PASSWORD=... npm run user -- test                       adds the test administrator, two family users and two companions (see testAccounts.ts)
 
   New families are added in the office screen (Office, Accounts), with their owner's account.
 */
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { ROLES, type Role } from "../src/data/rules.ts";
-import { IN_SUPABASE } from "./api.ts";
-import { postgres, Store, USERS } from "./db.ts";
-import { hashPassword, weakPassword } from "./passwords.ts";
+import { postgres, Store } from "./db.ts";
+import { weakPassword } from "./passwords.ts";
+import { addTestAccounts } from "./testAccounts.ts";
 import { supabaseFrom } from "./config.ts";
 import { supabaseAuth } from "./supabaseAuth.ts";
 
@@ -68,35 +68,14 @@ try {
     });
     console.log(`Added ${contact} (${role}). They sign in with an emailed link, then choose a password.`);
   } else if (command === "test") {
-    // The two test accounts of the README, with a password you choose (not the sample password in the source).
+    // Five test accounts (an administrator, two families, two companions), with a password you choose.
     const password = process.env.TEST_PASSWORD ?? "";
     const weak = weakPassword(password);
     if (weak) throw new Error(`Set TEST_PASSWORD to the password for the test accounts. ${weak}`);
     const settings = supabaseFrom(process.env);
-    const auth = settings ? supabaseAuth(settings) : null;
-    for (const u of USERS.filter((u) => u.id === "testuser" || u.id === "testcompanion")) {
-      // With Supabase Auth the password lives there; otherwise the app keeps its own hash.
-      const authId = auth ? await auth.userFor(u.contact) : null;
-      if (auth && authId) await auth.setPassword(authId, password);
-      await store.transaction(async () => {
-        await store.run(
-          `INSERT INTO users (id, name, contact, role, title, profile, username, password_hash, auth_id) VALUES (?,?,?,?,?,?,?,?,?)
-           ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, auth_id = COALESCE(users.auth_id, excluded.auth_id), disabled = false`,
-          u.id,
-          u.name,
-          u.contact,
-          u.role,
-          u.title,
-          JSON.stringify(u.profile ?? {}),
-          u.id,
-          auth ? IN_SUPABASE : await hashPassword(password),
-          authId,
-        );
-        await store.audit(stamp, "Administrator (command line)", `Added or reset the test account ${u.contact}`);
-      });
+    for (const u of await addTestAccounts(store, { password, auth: settings ? supabaseAuth(settings) : null, stamp }))
       console.log(`${u.contact.padEnd(22)} ${u.role.padEnd(7)} username: ${u.id}`);
-    }
-    console.log("Done. In production they sign in with the password alone only when ALLOW_TEST_ACCOUNTS=1 is set on the server.");
+    console.log("Done. On the server, ALLOW_TEST_ACCOUNTS=1 lets the family and companion accounts sign in with the password alone, and ALLOW_TEST_ADMIN=1 the administrator.");
   } else if (command === "disable" || command === "enable") {
     const disabled = command === "disable";
     await store.transaction(async () => {

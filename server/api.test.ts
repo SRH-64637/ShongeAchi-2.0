@@ -15,6 +15,8 @@ import type { AuthService } from "./supabaseAuth.ts";
 import { postgres, SAMPLE_PASSWORD, Store, type Driver } from "./db.ts";
 import { MIGRATIONS } from "./migrations.ts";
 import { markOverdue } from "./overdue.ts";
+import { addTestAccounts, TEST_ACCOUNTS } from "./testAccounts.ts";
+import { checkPassword } from "./passwords.ts";
 import { checkSource } from "./http.ts";
 import type { IncomingMessage } from "node:http";
 
@@ -1145,6 +1147,56 @@ test("with Supabase Auth: passwords move over on first use, and codes and links 
     for (const b of before) await store.run("UPDATE users SET password_hash = ?, auth_id = NULL WHERE id = ?", b.password_hash, b.id);
     await store.run("DELETE FROM login_codes");
     server2.close();
+  }
+});
+
+test("test accounts: an administrator, two families and two companions, signing in without a code only when the server allows it", async () => {
+  const made = await addTestAccounts(store, { password: "a-test-password-1", auth: null, stamp: "2026-12-04T10:00" });
+  assert.deepEqual(
+    made.map((u) => u.id),
+    ["testadmin", "testuser", "testuser2", "testcompanion", "testcompanion2"],
+  );
+  assert.equal(made.filter((u) => u.role === "owner").length, 2);
+  assert.equal(made.filter((u) => u.role === "carer").length, 2);
+  // Their own password, not the sample one; running it again only resets the password.
+  const row = await store.one<{ password_hash: string; role: string }>("SELECT password_hash, role FROM users WHERE id = 'testuser2'");
+  assert.ok(await checkPassword("a-test-password-1", row!.password_hash));
+  assert.equal(await checkPassword(SAMPLE_PASSWORD, row!.password_hash), false);
+  await addTestAccounts(store, { password: "a-second-password-2", auth: null, stamp: "2026-12-04T10:00" });
+  assert.equal((await store.one<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE id LIKE 'test%'"))!.n, 5);
+  // The second companion is senior, so a family that needs specialised care can choose her.
+  assert.equal(TEST_ACCOUNTS.find((a) => a.id === "testcompanion2")!.profile!.level, "senior");
+
+  // Each sign-in comes from its own address, so the per-address limit of the whole suite is not reached.
+  let from = 0;
+  const alone = (body: object) => call("/auth/password", undefined, body, { "X-Forwarded-For": `10.2.0.${++from}` });
+  const signIn = async (contact: string) => (await alone({ contact, password: "a-second-password-2" })).body;
+  const env = { node: process.env.NODE_ENV, test: process.env.ALLOW_TEST_ACCOUNTS, admin: process.env.ALLOW_TEST_ADMIN };
+  const restore = (key: string, value: string | undefined) => (value === undefined ? delete process.env[key] : (process.env[key] = value));
+  try {
+    process.env.NODE_ENV = "production";
+    delete process.env.ALLOW_TEST_ACCOUNTS;
+    delete process.env.ALLOW_TEST_ADMIN;
+    // In production, nothing skips the code unless the server says so.
+    for (const who of ["user2@test.com", "companion2@test.com", "admin@test.com"]) assert.equal((await signIn(who)).second, true, who);
+    process.env.ALLOW_TEST_ACCOUNTS = "1";
+    assert.equal((await signIn("user2@test.com")).user?.name, "Test User Two");
+    assert.equal((await signIn("companion2@test.com")).user?.name, "Test Companion Two");
+    // The test administrator needs its own switch, and the sample administrator never skips the code there.
+    assert.equal((await signIn("admin@test.com")).second, true);
+    assert.equal((await alone({ contact: "admin@example.com", password: SAMPLE_PASSWORD })).body.second, true);
+    process.env.ALLOW_TEST_ADMIN = "1";
+    assert.equal((await signIn("admin@test.com")).user?.name, "Test Administrator");
+    assert.equal((await alone({ contact: "admin@example.com", password: SAMPLE_PASSWORD })).body.second, true);
+  } finally {
+    restore("NODE_ENV", env.node);
+    restore("ALLOW_TEST_ACCOUNTS", env.test);
+    restore("ALLOW_TEST_ADMIN", env.admin);
+    await store.run("DELETE FROM sessions WHERE user_id LIKE 'test%'");
+    await store.run("DELETE FROM users WHERE id IN ('testadmin', 'testuser2', 'testcompanion2')");
+    // The sample test user and companion get the sample password back.
+    await store.run("UPDATE users SET password_hash = NULL WHERE id IN ('testuser', 'testcompanion')");
+    await store.seedUsers();
   }
 });
 

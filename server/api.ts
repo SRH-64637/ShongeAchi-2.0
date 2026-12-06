@@ -46,7 +46,8 @@ import { REQUEST_ACTIONS } from "./requests.ts";
 import { REPORT_ACTIONS } from "./reports.ts";
 import { markOverdue } from "./overdue.ts";
 import { addBooking, BOOKING_ACTIONS, readBooking } from "./booking.ts";
-import { checkPassword, hashPassword, weakPassword } from "./passwords.ts";
+import { checkPassword, hashPassword, IN_SUPABASE, weakPassword } from "./passwords.ts";
+import { skipsCode } from "./testAccounts.ts";
 import { medicinesFor, stateFor } from "./state.ts";
 import { supabaseAuth, type AuthService, type SupabaseConfig } from "./supabaseAuth.ts";
 import { checkWrongCodes, noteWrongCode, PARENT_COOKIE, PARENT_IDLE, parentFamily, parentScreen, parentSignIn, parentSignOut, readCode } from "./parents.ts";
@@ -67,7 +68,6 @@ export interface ApiOptions {
 }
 
 /** In users.password_hash: the password is kept by Supabase Auth. */
-export const IN_SUPABASE = "supabase";
 
 const COOKIE = "sh_session";
 /** Changes to the service as a whole, made from the office. */
@@ -78,15 +78,6 @@ const idleLimit = (role: Role) => (FAMILY_ROLES.includes(role) ? 7 * 24 * 60 * M
 export const LONGEST_SESSION = 7 * 24 * 60 * MINUTE;
 /** FR-09: these roles confirm a password sign-in with a code sent to their email. */
 const SECOND_STEP: Role[] = ["owner", "carer", "desk", "lead", "admin"];
-/*
-  Accounts whose password alone signs them in (their emails, such as user@test.com, cannot receive a code).
-  Outside production: the test family user and companion and the sample administrator and desk operator.
-  In production: only the two test accounts, and only when ALLOW_TEST_ACCOUNTS=1 is set. Staff never.
-*/
-const TEST_ACCOUNTS = ["testuser", "testcompanion", "admin", "imran"];
-const LIVE_TEST_ACCOUNTS = ["testuser", "testcompanion"];
-const skipsSecondStep = (id: string) =>
-  process.env.NODE_ENV === "production" ? process.env.ALLOW_TEST_ACCOUNTS === "1" && LIVE_TEST_ACCOUNTS.includes(id) : TEST_ACCOUNTS.includes(id);
 
 /** The demo day is fixed; its time of day follows the chosen morning-call situation. */
 const CLOCK: Record<CheckState, string> = { received: "09:14", waiting: "08:20", missed: "09:46", unknown: "09:30" };
@@ -366,7 +357,7 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       // Checked even when there is no account, so the answer takes as long either way.
       const right = await passwordRight(account, password);
       if (!account || !right) throw new Failure(401, "That email, username or password is not right.");
-      if (!SECOND_STEP.includes(account.role) || skipsSecondStep(account.id)) return signIn(req, res, account.id);
+      if (!SECOND_STEP.includes(account.role) || skipsCode(account.id)) return signIn(req, res, account.id);
       // FR-09: owners and staff also type a code sent to their email.
       if (auth) {
         await holdSupabaseCode(account.id);
