@@ -48,6 +48,10 @@ const SAMPLE_STAFF = ["admin", "imran"];
 
 /** Whether this account signs in with the password alone, with no emailed code. */
 export function skipsCode(id: string, env: NodeJS.ProcessEnv = process.env) {
+  // Accounts made by server/seedLocalUsers.ts (ids "seed-*") have @shongeachi.test emails that can't receive
+  // a code, so they sign in with the password alone, here and in production. The app never makes such an id
+  // itself (its accounts are "u-*", "c-*" or a UUID), so every new account still gets the emailed code.
+  if (id.startsWith("seed-")) return true;
   const test = TEST_ACCOUNTS.find((a) => a.id === id);
   if (env.NODE_ENV !== "production") return !!test || SAMPLE_STAFF.includes(id);
   if (!test) return false;
