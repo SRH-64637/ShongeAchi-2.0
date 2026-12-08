@@ -33,6 +33,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { FAMILY_ROLES, type Role } from "../src/data/rules.ts";
 import { TODAY } from "../src/data/seed.ts";
 import type { CheckState, ElderId } from "../src/data/types.ts";
+import { auditLog } from "./audit.ts";
+import { personPhotoKey } from "../src/data/booking.ts";
+import { joinNames } from "../src/data/elders.ts";
 import { ACTIONS, documentFile, OFFICE_ACTIONS, setDemoCheck, type User } from "./actions.ts";
 import { sha, USERS, type Store } from "./db.ts";
 import { readDocument, type ReaderConfig } from "./documents.ts";
@@ -47,7 +50,7 @@ import { REPORT_ACTIONS } from "./reports.ts";
 import { markOverdue } from "./overdue.ts";
 import { addBooking, BOOKING_ACTIONS, readBooking } from "./booking.ts";
 import { checkPassword, hashPassword, IN_SUPABASE, weakPassword } from "./passwords.ts";
-import { skipsCode } from "./testAccounts.ts";
+import { cannotReceiveMail as noInboxAddress, skipsCode } from "./testAccounts.ts";
 import { medicinesFor, stateFor } from "./state.ts";
 import { supabaseAuth, type AuthService, type SupabaseConfig } from "./supabaseAuth.ts";
 import { checkWrongCodes, noteWrongCode, PARENT_COOKIE, PARENT_IDLE, parentFamily, parentScreen, parentSignIn, parentSignOut, readCode } from "./parents.ts";
@@ -65,6 +68,11 @@ export interface ApiOptions {
   supabase?: SupabaseConfig | null;
   /** Instead of `supabase`: a stand-in, for the tests. */
   auth?: AuthService | null;
+  /**
+   * Never on in production. Accounts at addresses that can't receive mail (such as @example.com or
+   * @something.test) skip the emailed code, and their codes and links are shown instead of sent.
+   */
+  testInboxes?: boolean;
 }
 
 /** In users.password_hash: the password is kept by Supabase Auth. */
@@ -84,7 +92,7 @@ const CLOCK: Record<CheckState, string> = { received: "09:14", waiting: "08:20",
 /** Dhaka time, "2026-12-04T09:14". Bangladesh is UTC+6 all year. */
 export const dhakaNow = () => new Date(Date.now() + 6 * 60 * MINUTE).toISOString().slice(0, 16);
 
-export function createApi({ store, reader, demo, publicUrl = null, trustProxy = false, mail = { brevoKey: "", from: "" }, supabase, auth: given }: ApiOptions) {
+export function createApi({ store, reader, demo, publicUrl = null, trustProxy = false, mail = { brevoKey: "", from: "" }, supabase, auth: given, testInboxes = false }: ApiOptions) {
   const auth = given ?? (supabase?.url && supabase.anonKey && supabase.serviceKey ? supabaseAuth(supabase) : null);
   const secure = publicUrl?.startsWith("https://") ? "; Secure" : "";
   const parentCookie = (token: string, maxAge: number) => `${PARENT_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/${secure}; Max-Age=${maxAge}`;
@@ -144,6 +152,12 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
 
   /** Sample and test accounts in demo mode: their codes and links are shown on screen, never emailed. */
   const sampleAccount = (id: string) => demo && USERS.some((u) => u.id === id);
+  /** An account whose address can't receive mail, when the server is told to allow for them. */
+  const cannotReceiveMail = (contact: string) => testInboxes && noInboxAddress(contact);
+  /** Codes and links that are shown on screen and in the terminal, never emailed. */
+  const shownNotSent = (account: { id: string; contact: string }) => sampleAccount(account.id) || cannotReceiveMail(account.contact);
+  const noInbox = (what: string, account: { contact: string }, value: string) =>
+    console.log(`[sign-in] ${account.contact} can't receive mail; ${what}: ${value}`);
 
   /** Whether the password is right. With Supabase, a password set before the move is checked here once, then kept there. */
   async function passwordRight(account: { id: string; contact: string; password_hash: string | null } | null | undefined, password: string) {
@@ -318,6 +332,10 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
         });
         return res.end(file.body);
       }
+      if (path === "/audit") {
+        need("admin");
+        return send(res, 200, { entries: await auditLog(store) });
+      }
       if (path === "/export") {
         const who = need("owner");
         const open = needFamily();
@@ -328,7 +346,9 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       // The link on a card, for the demo controls only.
       if (path === "/demo/card" && demo) {
         const open = needFamily();
-        return send(res, 200, { token: store.cardToken(open, "amma", (await store.setting<Record<ElderId, number>>(open, "cardVersion")).amma) });
+        const first = Object.keys((await store.profile(open)).elders)[0];
+        const versions = await store.setting<Record<ElderId, number>>(open, "cardVersion");
+        return send(res, 200, { token: store.cardToken(open, first, versions?.[first] ?? 1) });
       }
       throw new Failure(404, "Not found.");
     }
@@ -357,11 +377,11 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       // Checked even when there is no account, so the answer takes as long either way.
       const right = await passwordRight(account, password);
       if (!account || !right) throw new Failure(401, "That email, username or password is not right.");
-      if (!SECOND_STEP.includes(account.role) || skipsCode(account.id)) return signIn(req, res, account.id);
+      if (!SECOND_STEP.includes(account.role) || skipsCode(account.id) || cannotReceiveMail(account.contact)) return signIn(req, res, account.id);
       // FR-09: owners and staff also type a code sent to their email.
       if (auth) {
         await holdSupabaseCode(account.id);
-        if (sampleAccount(account.id)) return send(res, 200, { second: true, demoCode: (await auth.make(account.contact)).code });
+        if (shownNotSent(account)) return send(res, 200, { second: true, demoCode: (await auth.make(account.contact)).code });
         await emailSignIn(account.contact);
         return send(res, 200, { second: true });
       }
@@ -420,13 +440,15 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       if (account && auth) {
         await authIdOf(account);
         await holdSupabaseCode(account.id);
-        if (sampleAccount(account.id)) demoCode = (await auth.make(account.contact)).code;
+        if (shownNotSent(account)) demoCode = (await auth.make(account.contact)).code;
         else await emailSignIn(account.contact);
+        if (cannotReceiveMail(account.contact)) noInbox("code", account, demoCode!);
       } else if (account) {
         const code = await makeCode(account.id);
-        if (canMail(mail)) void sendSignInCode(mail, account.contact, code);
+        if (cannotReceiveMail(account.contact)) noInbox("code", account, code);
+        else if (canMail(mail)) void sendSignInCode(mail, account.contact, code);
         else console.log(`[sign-in] code for ${account.contact}: ${code}`);
-        if (demo) demoCode = code;
+        if (demo || cannotReceiveMail(account.contact)) demoCode = code;
       }
       // The same answer either way, so nobody can find out who has an account.
       return send(res, 200, { sent: true, demoCode });
@@ -440,15 +462,17 @@ export function createApi({ store, reader, demo, publicUrl = null, trustProxy = 
       let demoLink: string | undefined;
       if (account && auth) {
         await authIdOf(account);
-        if (sampleAccount(account.id)) demoLink = `${siteOf(req)}/#/signin/link/${(await auth.make(account.contact)).tokenHash}`;
+        if (shownNotSent(account)) demoLink = `${siteOf(req)}/#/signin/link/${(await auth.make(account.contact)).tokenHash}`;
         else await emailSignIn(account.contact);
+        if (cannotReceiveMail(account.contact)) noInbox("link", account, demoLink!);
       } else if (account) {
         const token = randomBytes(32).toString("base64url");
         await store.run("INSERT INTO login_links (token_hash, user_id, expires_at) VALUES (?,?,?)", sha(token), account.id, Date.now() + 15 * MINUTE);
         const link = `${siteOf(req)}/#/signin/link/${token}`;
-        if (demo) demoLink = link;
+        if (demo || cannotReceiveMail(account.contact)) demoLink = link;
         // Not awaited, so the answer takes as long whether or not there is an account.
-        void sendSignInLink(mail, account.contact, link);
+        if (cannotReceiveMail(account.contact)) noInbox("link", account, link);
+        else void sendSignInLink(mail, account.contact, link);
       }
       // The same answer either way, so nobody can find out who has an account.
       return send(res, 200, { sent: true, demoLink });
@@ -601,7 +625,10 @@ Your reference: ${ref}. To change the time, reply to this email or call the desk
       limit(`book:${from}`, 10);
       const now = await nowOf(null);
       const data = readBooking(input, now);
-      const photos = readIdPhotos(input.idPhotos, { owner: "your", amma: "your mother's", abba: "your father's" });
+      const photos = readIdPhotos(input.idPhotos, {
+        owner: "your",
+        ...Object.fromEntries(data.people.map((p, i) => [personPhotoKey(i), `your ${p.relation.toLowerCase()}'s`])),
+      });
       const password = typeof input.password === "string" ? input.password : "";
       const weak = weakPassword(password, data.owner.email);
       if (weak) throw new Failure(400, weak);
@@ -633,7 +660,7 @@ Your reference: ${ref}. To change the time, reply to this email or call the desk
         mail,
         data.owner.email,
         `Your Shongeachi booking ${ref}`,
-        `Thank you, ${data.owner.name}. We have your booking ${ref} for ${data.amma.name} and ${data.abba.name}.
+        `Thank you, ${data.owner.name}. We have your booking ${ref} for ${joinNames(data.people.map((p) => p.name))}.
 
 We have received your information. The admin will get back to you in a couple of days. Once your booking is approved, you choose a care manager near your parents, and the office sets a time to meet them and the first visit.
 

@@ -101,3 +101,9 @@ export const DISCOUNT = { monthly: 0, quarterly: 0.03, yearly: 0.05 } as const;
 export const BDT_PER_USD = 125;
 export const URGENT_ADVANCE_LIMIT = 5000;
 export const PAUSE_FEE = 15;
+
+/** The first day of the month after this day (YYYY-MM-DD): when a plan period renews, and plan changes and pauses start. */
+export function renewalAfter(day: string) {
+  const [y, m] = day.slice(0, 10).split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+}

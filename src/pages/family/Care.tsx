@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import { History, ItemRow, ItemStatus, Quote, ReceiptSlip, StateTrack } from "../../components/care";
 import { Button, ButtonLink, buttonClass, cx, Dialog, Empty, Field, inputClass, Note, PageHeader, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { ELDERS, PEOPLE, TODAY } from "../../data/seed";
+import { elderIds, elderOptions, pickElder } from "../../data/elders";
 import type { CareItem, ElderId, ItemKind } from "../../data/types";
 import { dayLong, taka } from "../../lib/format";
 import { useStore } from "../../state/store";
@@ -20,7 +21,7 @@ const inFilter: Record<Filter, (i: CareItem) => boolean> = {
 function AskForHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { act, toast } = useStore();
   const navigate = useNavigate();
-  const [elder, setElder] = useState<ElderId>("amma");
+  const [elder, setElder] = useState<ElderId>(() => pickElder(ELDERS, null));
   const [kind, setKind] = useState<ItemKind>("medicine");
   const [what, setWhat] = useState("");
   const [due, setDue] = useState("2026-12-11");
@@ -46,18 +47,12 @@ function AskForHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} title="Ask for help">
       <form onSubmit={submit} noValidate className="space-y-4">
-        <div>
-          <p className="mb-1 text-sm font-semibold">Who is it for?</p>
-          <Segmented
-            label="Who is it for"
-            value={elder}
-            onChange={setElder}
-            options={[
-              { value: "amma", label: "Amma" },
-              { value: "abba", label: "Abba" },
-            ]}
-          />
-        </div>
+        {elderIds(ELDERS).length > 1 && (
+          <div>
+            <p className="mb-1 text-sm font-semibold">Who is it for?</p>
+            <Segmented label="Who is it for" value={elder} onChange={setElder} options={elderOptions(ELDERS, (e) => e.call)} />
+          </div>
+        )}
         <Field label="Kind of help">
           {(id) => (
             <select id={id} className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as ItemKind)}>
@@ -69,7 +64,7 @@ function AskForHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
             </select>
           )}
         </Field>
-        <Field label="What do you need?" hint="For example: is the geyser working? Abba's reading glasses are broken.">
+        <Field label="What do you need?" hint="For example: is the geyser working? The reading glasses are broken.">
           {(id, hint) => (
             <>
               <textarea
@@ -187,7 +182,7 @@ export function CareDetail() {
   const total = item.vendorCost + item.fee;
   const open = item.state === "proposed" && !item.awaitingQuote;
   const owner = item.owner.split(" ")[0];
-  const elder = ELDERS[item.elder].call;
+  const elder = ELDERS[item.elder]?.call ?? "";
   const approval = [...item.history].reverse().find((h) => /^(Approved(?!\.)|Approved\.|Declined)/.test(h.what));
 
   const approve = async () => {
@@ -260,8 +255,8 @@ export function CareDetail() {
               {open && (
                 <>
                   <p className="mt-3 text-xs text-mauve">
-                    {total > state.limits[item.elder]
-                      ? `Above your ${taka(state.limits[item.elder])} limit for ${elder}, so we wait for you.`
+                    {total > (state.limits[item.elder] ?? 0)
+                      ? `Above your ${taka(state.limits[item.elder] ?? 0)} limit for ${elder}, so we wait for you.`
                       : "Quoted before you raised your limit, so we still wait for your yes."}{" "}
                     Vendor bills are charged at cost.
                   </p>

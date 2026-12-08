@@ -193,6 +193,17 @@ const SAMPLE_FAMILIES: SampleFamily[] = [
 /** Staff who work with every family, one at a time. */
 export const ALL_FAMILIES_ROLES: Role[] = ["desk", "lead", "admin"];
 
+/** A person's spending limit until the owner sets one (FR-37), in taka. */
+export const DEFAULT_LIMIT = 2000;
+
+/** Each of the family's people's spending limit, with the default for anyone not set yet. */
+export const limitsFor = (ids: ElderId[], limits: Record<ElderId, number> | undefined) =>
+  Object.fromEntries(ids.map((id) => [id, limits?.[id] ?? DEFAULT_LIMIT])) as Record<ElderId, number>;
+
+/** Each person's emergency card version; a card not replaced yet is version 1. */
+export const cardVersionsFor = (ids: ElderId[], versions: Record<ElderId, number> | undefined) =>
+  Object.fromEntries(ids.map((id) => [id, versions?.[id] ?? 1])) as Record<ElderId, number>;
+
 /** What a new family starts with. */
 export const DEFAULT_SETTINGS = {
   check: "unknown",
@@ -389,7 +400,7 @@ export class Store {
       "SELECT a.family_id, u.id, u.name, a.main, a.since FROM carer_assignments a JOIN users u ON u.id = a.user_id ORDER BY a.main DESC, u.name",
     );
     const settings = await this.all<{ family_id: string; key: string; value: string }>(
-      "SELECT family_id, key, value FROM settings WHERE key IN ('plan', 'cycle', 'medicinesChanged')",
+      "SELECT family_id, key, value FROM settings WHERE key IN ('plan', 'cycle', 'medicinesChanged', 'nextPlan', 'pausedFrom', 'cancelled')",
     );
     const setting = <T>(family: string, key: string, fallback: T) => {
       const row = settings.find((s) => s.family_id === family && s.key === key);
@@ -398,11 +409,26 @@ export class Store {
     const visits = await this.all<{ family_id: string; n: number; last: string }>(
       "SELECT family_id, count(*)::int AS n, max(saved_at) AS last FROM visit_records GROUP BY family_id",
     );
+    // What each family used of its plan, month by month: visits recorded, and flexible hours of finished care items.
+    const usage: Record<string, Record<string, { visits: number; hours: number }>> = {};
+    const month = (family: string, key: string) => ((usage[family] ??= {})[key] ??= { visits: 0, hours: 0 });
+    const visitMonths = await this.all<{ family_id: string; month: string; n: number }>(
+      "SELECT family_id, substr(saved_at, 1, 7) AS month, count(*)::int AS n FROM visit_records GROUP BY family_id, substr(saved_at, 1, 7)",
+    );
+    for (const v of visitMonths) month(v.family_id, v.month).visits = Number(v.n);
+    const done = await this.all<{ family_id: string; due: string; data: string }>(
+      "SELECT family_id, due, data FROM care_items WHERE state IN ('done', 'verified')",
+    );
+    for (const i of done) month(i.family_id, i.due.slice(0, 7)).hours += Number((JSON.parse(i.data) as { hours?: number }).hours ?? 0);
     return families.map((f) => ({
       id: f.id,
       name: f.name,
       city: (JSON.parse(f.profile) as FamilyProfile).family.city,
       plan: setting(f.id, "plan", DEFAULT_SETTINGS.plan),
+      nextPlan: setting<string | null>(f.id, "nextPlan", null),
+      pausedFrom: setting<string | null>(f.id, "pausedFrom", null),
+      cancelled: setting(f.id, "cancelled", false),
+      usage: usage[f.id] ?? {},
       cycle: setting<Cycle>(f.id, "cycle", "monthly"),
       medicinesChanged: setting(f.id, "medicinesChanged", ""),
       profile: JSON.parse(f.profile) as FamilyProfile,
@@ -422,6 +448,11 @@ export class Store {
     const links = await this.all<{ user_id: string; id: string; name: string; main: boolean }>(
       "SELECT a.user_id, f.id, f.name, a.main FROM carer_assignments a JOIN families f ON f.id = a.family_id ORDER BY a.main DESC, f.n",
     );
+    // How many people each family has: a family may have one person or several.
+    const counts = await this.all<{ id: string; n: number }>(
+      "SELECT f.id, (SELECT COUNT(*) FROM jsonb_object_keys((f.profile::jsonb) -> 'elders'))::int AS n FROM families f",
+    );
+    const people = new Map(counts.map((c) => [c.id, Number(c.n)]));
     return carers.map((c) => {
       const families = links.filter((l) => l.user_id === c.id).map((l) => ({ id: l.id, name: l.name, main: l.main }));
       return {
@@ -431,17 +462,20 @@ export class Store {
         username: c.username ?? "",
         profile: companionProfile(c.profile, new Date(c.created_at).toISOString().slice(0, 10)),
         families,
-        elders: families.filter((f) => f.main).length * ELDERS_PER_FAMILY,
+        elders: families.filter((f) => f.main).reduce((sum, f) => sum + (people.get(f.id) ?? ELDERS_PER_FAMILY), 0),
       };
     });
   }
 
   /** Adds a family with its starting settings and emergency cards. Medicines are kept in their own table. */
   async createFamily(id: string, profile: FamilyProfile, settings: Partial<typeof DEFAULT_SETTINGS> = {}) {
-    const elders = { amma: { ...profile.elders.amma, medicines: [] }, abba: { ...profile.elders.abba, medicines: [] } };
+    const ids = Object.keys(profile.elders);
+    const elders = Object.fromEntries(ids.map((e) => [e, { ...profile.elders[e], medicines: [] }]));
     await this.run("INSERT INTO families (id, name, profile) VALUES (?,?,?)", id, profile.family.name, JSON.stringify({ ...profile, elders }));
-    for (const [key, value] of Object.entries({ ...DEFAULT_SETTINGS, ...settings })) await this.set(id, key, value);
-    for (const elder of ["amma", "abba"] as const) await this.registerCard(id, elder, 1);
+    // A spending limit and an emergency card for each of the family's people.
+    const start = { ...DEFAULT_SETTINGS, limits: limitsFor(ids, undefined), cardVersion: cardVersionsFor(ids, undefined), ...settings };
+    for (const [key, value] of Object.entries(start)) await this.set(id, key, value);
+    for (const elder of ids) await this.registerCard(id, elder, 1);
   }
 
   /** Links a companion to a family. A new main companion replaces the old one, who stays on as backup. */
@@ -498,7 +532,7 @@ export class Store {
       sha(token),
     );
     if (!card) return null;
-    const current = (await this.setting<Record<ElderId, number>>(card.family_id, "cardVersion"))[card.elder];
+    const current = cardVersionsFor([card.elder], await this.setting<Record<ElderId, number>>(card.family_id, "cardVersion"))[card.elder];
     return current === card.version ? { family: card.family_id, elder: card.elder } : null;
   }
 

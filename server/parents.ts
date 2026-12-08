@@ -133,7 +133,7 @@ export async function parentScreen(store: Store, family: string, now: string): P
   );
   return {
     family: f.name,
-    elders: [elders.amma, elders.abba].map((e) => ({ name: e.name, banglaName: e.banglaName })),
+    elders: Object.values(elders).map((e) => ({ name: e.name, banglaName: e.banglaName })),
     calls: calls.filter((c) => c.number),
     ...(next ? { nextVisit: { date: next.date, time: next.time, carer: next.carer } } : {}),
   };

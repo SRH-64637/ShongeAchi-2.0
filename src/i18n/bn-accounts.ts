@@ -13,7 +13,7 @@ above, then set a new one. | ব্যবহার করুন, তারপর
 We email you a code. Type it on the next screen to sign in. There is no password to type. | আমরা ইমেইলে একটি কোড পাঠাই। সাইন ইন করতে পরের পর্দায় সেটি লিখুন। পাসওয়ার্ড লিখতে হয় না।
 If there is an account for what you typed, we sent a code to its email. | যা লিখেছেন তার অ্যাকাউন্ট থাকলে আমরা সেই ইমেইলে একটি কোড পাঠিয়েছি।
 Your password is right. To keep your family's information safe, we also sent a code to your email. | পাসওয়ার্ড ঠিক আছে। আপনার পরিবারের তথ্য নিরাপদ রাখতে আপনার ইমেইলে একটি কোডও পাঠিয়েছি।
-Demo account: no email is sent. Your code is | নমুনা অ্যাকাউন্ট: কোনো ইমেইল পাঠানো হয় না। আপনার কোড
+Test account: no email is sent. Your code is | পরীক্ষার অ্যাকাউন্ট: কোনো ইমেইল পাঠানো হয় না। আপনার কোড
 It lasts 10 minutes. | মেয়াদ ১০ মিনিট।
 Start again | আবার শুরু করুন
 Check your email | ইমেইল দেখুন
@@ -155,7 +155,12 @@ Name and relation | নাম ও সম্পর্ক
 Your interview | আপনার সাক্ষাৎকার
 About 45 minutes, in person. Sunday to Thursday. | প্রায় ৪৫ মিনিট, সরাসরি। রবিবার থেকে বৃহস্পতিবার।
 Loading interview times. | সাক্ষাৎকারের সময় আনা হচ্ছে।
-Choose a time (Dhaka time, at our Dhanmondi office) | একটি সময় বেছে নিন (ঢাকা সময়, আমাদের ধানমন্ডি অফিসে)
+Choose a day | একটি দিন বেছে নিন
+Choose a time | একটি সময় বেছে নিন
+Day | দিন
+Time | সময়
+Choose a day first | আগে একটি দিন বেছে নিন
+Dhaka time, at our Dhanmondi office | ঢাকা সময়, আমাদের ধানমন্ডি অফিসে
 I agree that Shongeachi may check my national ID, call my references and ask for a police clearance certificate. | আমি সম্মত যে সঙ্গে আছি আমার জাতীয় পরিচয়পত্র যাচাই করতে, রেফারেন্সদের ফোন করতে এবং পুলিশ ক্লিয়ারেন্স সার্টিফিকেট চাইতে পারবে।
 Send my application | আবেদন পাঠান
 Choose a time for your interview. | সাক্ষাৎকারের একটি সময় বেছে নিন।

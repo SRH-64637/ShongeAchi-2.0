@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button, cx, Field, inputClass, NotEmergency, PageHeader, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { CHECK_EXCEPTIONS, CHECK_TIMES, PEOPLE, TODAY } from "../../data/seed";
 import { atDhaka, dayLong, dayMonth, time } from "../../lib/format";
+import { morningPeople } from "./morning";
 import { useStore } from "../../state/store";
 import { MissedAlert, MorningStatus } from "./morning";
 
@@ -72,7 +73,7 @@ export function CheckInPage() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (await act("checkin.save", { deadline, grace, activeDays: days })) toast("Saved. The change starts tomorrow, and Rumana will tell Amma.");
+    if (await act("checkin.save", { deadline, grace, activeDays: days })) toast(`Saved. The change starts tomorrow, and your care manager will tell ${morningPeople().main}.`);
   };
 
   const addPause = async (e: FormEvent) => {
@@ -96,7 +97,7 @@ export function CheckInPage() {
 
   return (
     <>
-      <PageHeader title="Morning call">Amma gives a missed call each morning. We reject it, so it costs her nothing. If it doesn't come, we notice.</PageHeader>
+      <PageHeader title="Morning call">{`${morningPeople().main} gives a missed call each morning. We reject it, so it costs nothing. If it doesn't come, we notice.`}</PageHeader>
 
       <div className="space-y-4 lg:space-y-6">
         <MissedAlert />
@@ -176,7 +177,7 @@ export function CheckInPage() {
             <p className="mt-1 text-sm text-mauve">Starts at {followStart} Dhaka time, in this order. Each step is recorded.</p>
             <ol className="mt-3 space-y-3">
               {[
-                ["A reminder call to Amma", "Automated, in Bangla"],
+                [`A reminder call to ${morningPeople().main}`, "Automated, in Bangla"],
                 // FR-29: a neighbour only if they agreed.
                 ...(PEOPLE.neighbour.agreed
                   ? [[PEOPLE.neighbour.name, `${PEOPLE.neighbour.where}. Agreed on ${dayMonth(PEOPLE.neighbour.agreed)} to look in.`]]
@@ -292,13 +293,15 @@ export function CheckInPage() {
           </Panel>
         </div>
 
-        <Panel className="p-4 sm:p-6">
-          <h2 className="display text-lg">Why Abba has no morning call</h2>
-          <p className="mt-1 max-w-[65ch] text-sm">
-            Each parent chooses how much to do, and gets the same care either way. Abba chose level 1 of 5: he does nothing, and we reach him by visits and
-            calls from a person. Between those, his silence is not watched. We review this with him every three months.
-          </p>
-        </Panel>
+        {morningPeople().more > 0 && (
+          <Panel className="p-4 sm:p-6">
+            <h2 className="display text-lg">{`Why ${morningPeople().others}: no morning call`}</h2>
+            <p className="mt-1 max-w-[65ch] text-sm">
+              Each person chooses how much to do, and gets the same care either way. Someone who chose to do nothing is reached by visits and calls from a
+              person. Between those, their silence is not watched. We review this with them every three months.
+            </p>
+          </Panel>
+        )}
       </div>
     </>
   );

@@ -2,12 +2,13 @@
   Every change anyone can make, with who may make it and the rules it must pass (NFR-12).
   The screens only ask; nothing is true until it happens here.
 */
-import { ASSISTANCE, MEMORY, MOBILITY } from "../src/data/booking.ts";
-import { PLANS, URGENT_ADVANCE_LIMIT } from "../src/data/plans.ts";
+import { ASSISTANCE, MAX_PEOPLE, MEMORY, MOBILITY } from "../src/data/booking.ts";
+import { elderIds, elderList } from "../src/data/elders.ts";
+import { PLANS, renewalAfter, URGENT_ADVANCE_LIMIT } from "../src/data/plans.ts";
 import { allergyWarning, drugKey, TRANSITIONS, type Role } from "../src/data/rules.ts";
 import type { CareItem, CheckState, Draft, ElderId, FamilyProfile, ItemState, LedgerLine, Receipt } from "../src/data/types.ts";
 import { dayMonth, taka } from "../src/lib/format.ts";
-import type { Store } from "./db.ts";
+import { cardVersionsFor, limitsFor, type Store } from "./db.ts";
 import { amount, date, Failure, oneOf, rows, text } from "./http.ts";
 import { checkCapacity } from "./booking.ts";
 import { addMedia, fileOf } from "./media.ts";
@@ -44,18 +45,16 @@ export interface OfficeAction {
   run: (context: Omit<Context, "family" | "profile">, input: Input) => Promise<void>;
 }
 
-const ELDER_IDS = ["amma", "abba"] as const;
+
 const KINDS = ["medicine", "test", "appointment", "home", "repair", "errand"] as const;
 const CHECKS: readonly CheckState[] = ["received", "waiting", "missed", "unknown"];
 const today = (now: string) => now.slice(0, 10);
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 /** The first day of next month, when a plan period renews. */
-const renewal = (now: string) => {
-  const [y, m] = today(now).split("-").map(Number);
-  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
-};
+const renewal = (now: string) => renewalAfter(today(now));
 
-const elderOf = (v: unknown): ElderId => oneOf(v, ELDER_IDS);
+/** One of this family's people, by id. */
+const elderOf = (v: unknown, profile: FamilyProfile): ElderId => oneOf(v, elderIds(profile.elders));
 const total = (item: CareItem) => item.vendorCost + item.fee;
 
 async function findItem(store: Store, family: string, id: unknown) {
@@ -73,7 +72,7 @@ async function move({ store, family, profile, user, now }: Context, item: CareIt
   await store.audit(now, user.name, `${item.title}: ${what}`, family);
   // Money is written to the ledger when it is spent, not when it is approved.
   if (to === "paid" && total(next) > 0 && !(await store.one("SELECT 1 FROM ledger WHERE family_id = ? AND id = ?", family, `l-${item.id}`))) {
-    const limits = await store.setting<Record<ElderId, number>>(family, "limits");
+    const limits = limitsFor(elderIds(profile.elders), await store.setting<Record<ElderId, number>>(family, "limits"));
     await store.addLedger(family, {
       id: `l-${item.id}`,
       date: today(now),
@@ -134,7 +133,7 @@ export const ACTIONS: Record<string, Action> = {
       if (await itemById(store, family, id)) return;
       await store.saveItem(family, {
         id,
-        elder: elderOf(input.elder),
+        elder: elderOf(input.elder, profile),
         kind: oneOf(input.kind, KINDS),
         title,
         detail: text(input.detail, 1000) || title,
@@ -163,7 +162,7 @@ export const ACTIONS: Record<string, Action> = {
       const fee = amount(input.fee || 0);
       const sum = vendorCost + fee;
       // FR-13: only costs above the family's limit wait for approval.
-      const limit = (await store.setting<Record<ElderId, number>>(family, "limits"))[item.elder];
+      const limit = limitsFor([item.elder], await store.setting<Record<ElderId, number>>(family, "limits"))[item.elder];
       const within = sum <= limit;
       await store.saveItem(family, {
         ...item,
@@ -239,7 +238,7 @@ export const ACTIONS: Record<string, Action> = {
       if (!hasReceipt && !why) throw new Failure(400, "Add a receipt photo, or say why there is none.");
       const advance = input.advance === true;
       const photo = fileOf(input.photo, "receipt");
-      const limit = (await store.setting<Record<ElderId, number>>(family, "limits"))[item.elder];
+      const limit = limitsFor([item.elder], await store.setting<Record<ElderId, number>>(family, "limits"))[item.elder];
       const approved = item.state === "proposed" ? 0 : total(item);
       // TC-10: above the limit, only the approved amount or a permitted urgent advance gets through.
       if (!advance && paid > limit && paid > approved)
@@ -306,22 +305,25 @@ export const ACTIONS: Record<string, Action> = {
   },
   "limits.set": {
     roles: ["owner"],
-    async run({ store, family, user, now }, input) {
-      const message = "Enter an amount for each parent. Use 0 to approve everything yourself.";
-      const limits = { amma: amount(input.amma, message), abba: amount(input.abba, message) };
+    async run({ store, family, profile, user, now }, input) {
+      const message = "Enter an amount for each person. Use 0 to approve everything yourself.";
+      // { limits: { id: amount } }; older pages sent { amma, abba }.
+      const given = (input.limits && typeof input.limits === "object" ? input.limits : input) as Input;
+      const people = elderList(profile.elders);
+      const limits = Object.fromEntries(people.map((e) => [e.id, amount(given[e.id], message)])) as Record<ElderId, number>;
       await store.set(family, "limits", limits);
-      await store.audit(now, user.name, `Set spending limits: Amma ${taka(limits.amma)}, Abba ${taka(limits.abba)}`, family);
+      await store.audit(now, user.name, `Set spending limits: ${people.map((e) => `${e.call} ${taka(limits[e.id])}`).join(", ")}`, family);
     },
   },
 
   /* ---------- Health record ---------- */
   "question.add": {
     roles: ["owner", "member"],
-    async run({ store, family }, input) {
+    async run({ store, family, profile }, input) {
       await store.run(
         "INSERT INTO questions (family_id, elder, text) VALUES (?,?,?)",
         family,
-        elderOf(input.elder),
+        elderOf(input.elder, profile),
         text(input.text, 300, "Write your question first."),
       );
     },
@@ -333,7 +335,7 @@ export const ACTIONS: Record<string, Action> = {
       const data = typeof input.data === "string" ? Buffer.from(input.data, "base64") : Buffer.alloc(0);
       if (!data.length || data.length > 6 * 1024 * 1024) throw new Failure(400, "That file is too large. Use one under 6 MB.");
       const name = text(input.name, 120, "Choose a JPG, PNG, WebP or PDF file.");
-      const elder = elderOf(input.elder);
+      const elder = elderOf(input.elder, profile);
       await store.run("INSERT INTO documents (family_id, elder, name, date, mime, body) VALUES (?,?,?,?,?,?)", family, elder, name, today(now), mime, data);
       await store.audit(now, user.name, `Added a document to ${profile.elders[elder].name}'s record`, family);
     },
@@ -341,7 +343,7 @@ export const ACTIONS: Record<string, Action> = {
   "draft.create": {
     roles: ["owner", "member", "carer"],
     async run({ store, family, profile, user, now }, input) {
-      const elder = elderOf(input.elder);
+      const elder = elderOf(input.elder, profile);
       const documentDate = /^\d{4}-\d{2}-\d{2}$/.test(text(input.date, 10)) ? text(input.date, 10) : "";
       const image = typeof input.image === "string" && input.image.startsWith("data:image/jpeg;base64,") && input.image.length < 700_000 ? input.image : "";
       const draft: Draft = {
@@ -496,8 +498,8 @@ export const ACTIONS: Record<string, Action> = {
   "card.replace": {
     roles: ["owner"],
     async run({ store, family, profile, user, now }, input) {
-      const elder = elderOf(input.elder);
-      const versions = await store.setting<Record<ElderId, number>>(family, "cardVersion");
+      const elder = elderOf(input.elder, profile);
+      const versions = cardVersionsFor(elderIds(profile.elders), await store.setting<Record<ElderId, number>>(family, "cardVersion"));
       await store.set(family, "cardVersion", { ...versions, [elder]: versions[elder] + 1 });
       await store.registerCard(family, elder, versions[elder] + 1);
       await store.run("DELETE FROM card_views WHERE family_id = ? AND elder = ?", family, elder);
@@ -620,11 +622,11 @@ export const ACTIONS: Record<string, Action> = {
         return p;
       };
       const elders = (input.elders && typeof input.elders === "object" ? input.elders : {}) as Record<string, Input>;
-      for (const id of ["amma", "abba"] as const) {
+      for (const id of elderIds(next.elders)) {
         const e = elders[id];
         if (!e) continue;
         const elder = next.elders[id];
-        const who = id === "amma" ? "the mother's phone" : "the father's phone";
+        const who = `${elder.call}'s phone`;
         elder.phone = phone(e.phone, elder.phone, who);
         elder.mobility = e.mobility ? oneOf(e.mobility, MOBILITY) : elder.mobility;
         elder.memory = e.memory ? oneOf(e.memory, MEMORY) : elder.memory;
@@ -655,7 +657,7 @@ export const ACTIONS: Record<string, Action> = {
       if (input.landmark !== undefined) next.landmark = text(input.landmark, 120);
 
       const changed: string[] = [];
-      for (const id of ["amma", "abba"] as const)
+      for (const id of elderIds(next.elders))
         if (JSON.stringify(next.elders[id]) !== JSON.stringify(before.elders[id])) changed.push(`${before.elders[id].call}'s details`);
       if (JSON.stringify(next.people) !== JSON.stringify(before.people)) changed.push("contacts");
       if (next.landmark !== before.landmark) changed.push("landmark");
@@ -719,12 +721,14 @@ export async function documentFile(store: Store, family: string, id: number) {
 
 const parentOf = (v: unknown, id: ElderId, fallback: string) => {
   const p = (v && typeof v === "object" ? v : {}) as Input;
-  const name = text(p.name, 80, "Enter each parent's full name.");
+  const name = text(p.name, 80, "Enter each person's full name.");
   const age = Math.round(Number(p.age));
-  if (!(age >= 40 && age <= 120)) throw new Failure(400, "Enter each parent's age.");
+  if (!(age >= 40 && age <= 120)) throw new Failure(400, "Enter each person's age.");
+  const relation = text(p.relation, 40) || fallback;
   return {
     id,
-    call: text(p.call, 30) || fallback,
+    relation,
+    call: text(p.call, 30) || relation,
     name,
     banglaName: text(p.banglaName, 80),
     age,
@@ -736,6 +740,19 @@ const parentOf = (v: unknown, id: ElderId, fallback: string) => {
     nextCompanionCall: "",
   };
 };
+
+/** The people of a new family: { people: [...] }, one or more. Older pages sent { amma, abba }. */
+function peopleOf(input: Input): FamilyProfile["elders"] {
+  const list = Array.isArray(input.people)
+    ? (input.people as unknown[]).map((p, i) => [`e${i + 1}`, p, "Parent"] as const)
+    : ([
+        ["amma", input.amma, "Mother"],
+        ["abba", input.abba, "Father"],
+      ] as const);
+  if (!list.length) throw new Failure(400, "Add at least one person to look after.");
+  if (list.length > MAX_PEOPLE) throw new Failure(400, `A family can have up to ${MAX_PEOPLE} people.`);
+  return Object.fromEntries(list.map(([id, p, fallback]) => [id, parentOf(p, id, fallback)]));
+}
 
 /** A new family's profile. Service contacts (desk, care lead, caller) are copied from an existing family. */
 async function newProfile(store: Store, input: Input): Promise<FamilyProfile> {
@@ -762,7 +779,7 @@ async function newProfile(store: Store, input: Input): Promise<FamilyProfile> {
       daughter: { name: ownerName, where: text(owner.where, 60) || "Family owner", phone: text(owner.phone, 30) },
       son: { ...blank, where: "" },
     },
-    elders: { amma: parentOf(input.amma, "amma", "Amma"), abba: parentOf(input.abba, "abba", "Abba") },
+    elders: peopleOf(input),
     emergency: { hospital: "", hospitalRoute: "", ambulance: "", keyHolder: "", decision: ownerName, payer: ownerName, confirmed: "", reviewBy: "" },
     visits: [],
     checkExceptions: {},

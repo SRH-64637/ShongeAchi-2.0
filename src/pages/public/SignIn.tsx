@@ -173,7 +173,7 @@ export function SignIn() {
             </p>
             {demoCode && (
               <p className="rounded-control bg-amber-tint px-3 py-2 text-sm">
-                Demo account: no email is sent. Your code is{" "}
+                Test account: no email is sent. Your code is{" "}
                 <strong translate="no" className="tnum tracking-widest">
                   {demoCode}
                 </strong>

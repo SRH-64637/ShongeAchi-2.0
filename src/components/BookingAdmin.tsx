@@ -4,8 +4,19 @@
   specialised companion can only go to one; nobody can take more than 10 parents.
 */
 import { useState, type ReactNode } from "react";
-import { monthlyFee, PHONE_USE, specialistReason, VISIT_LENGTHS, type Booking, type IdPhotoRef, type ParentDetails } from "../data/booking";
+import {
+  bookedPeople,
+  monthlyFee,
+  personPhotoKey,
+  PHONE_USE,
+  specialistReason,
+  VISIT_LENGTHS,
+  type Booking,
+  type IdPhotoRef,
+  type ParentDetails,
+} from "../data/booking";
 import { isSpecialised, LEVELS, MAX_ELDERS } from "../data/companions";
+import { joinNames } from "../data/elders";
 import { PLANS } from "../data/plans";
 import type { CarerAdmin } from "../data/types";
 import { dayLong, dhakaStamp, stamp, time } from "../lib/format";
@@ -218,7 +229,7 @@ export function Bookings() {
           <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
             <span>
               <span className="font-bold">
-                <span>{d.amma.name}</span> <span>and</span> <span>{d.abba.name}</span>
+                {joinNames(bookedPeople(d).map((p) => p.name))}
               </span>{" "}
               <span className="text-sm text-mauve">
                 <span>{b.ref}</span>, <span>{d.area}</span>, <span>{plan?.name ?? d.plan}</span>
@@ -254,7 +265,7 @@ export function Bookings() {
                   ["Phone", d.owner.phone && <Tel number={d.owner.phone} />],
                   ["Home", `${d.home}, ${d.area}`],
                   ["Landmark", d.landmark],
-                  ["Plan", `${plan?.name ?? d.plan}, paid ${d.cycle}, US$${monthlyFee(d.plan, d.cycle)} a month`],
+                  ["Plan", `${plan?.name ?? d.plan}, paid ${d.cycle}, US$${monthlyFee(d.plan, d.cycle, bookedPeople(d).length)} a month`],
                   ["Visits", VISIT_LENGTHS.find((v) => v.id === d.visitLength)?.label ?? ""],
                   ["Extra hours a month", d.extraHours ? String(d.extraHours) : ""],
                   ["First visit asked for", `${dayLong(d.firstVisit)}, ${d.timeOfDay}`],
@@ -265,8 +276,16 @@ export function Bookings() {
               />
             </div>
             <div className="space-y-3">
-              <Parent title="Mother" p={d.amma} photos={b.idPhotos} who="amma" />
-              <Parent title="Father" p={d.abba} photos={b.idPhotos} who="abba" />
+              {bookedPeople(d).map((p, i) => (
+                <Parent
+                  key={`${p.nid}-${i}`}
+                  title={`Person ${i + 1}: ${p.relation}`}
+                  p={p}
+                  photos={b.idPhotos}
+                  // Older bookings kept the photos as "amma" and "abba".
+                  who={b.idPhotos.some((x) => x.who === personPhotoKey(i)) ? personPhotoKey(i) : (["amma", "abba"][i] ?? personPhotoKey(i))}
+                />
+              ))}
             </div>
           </div>
           {isOpen(b) && <Confirm b={b} />}

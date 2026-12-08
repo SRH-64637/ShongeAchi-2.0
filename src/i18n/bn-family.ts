@@ -203,4 +203,73 @@ Status: {a} | অবস্থা: {a}
 Abba has no morning call. | আব্বার কোনো সকালের কল নেই।
 That is his choice, so his silence is not watched. | এটা তাঁর পছন্দ, তাই তাঁর নীরবতা নজরে রাখা হয় না।
 Not watched | নজরে নেই
+Who we care for | যাঁর যত্ন নেব
+Prices are a month for one person. Each more person in the same home adds 35% of that. They are provisional while we test the service. | দাম একজনের মাসিক দাম। একই বাসার প্রতিজন বাড়তি মানুষের জন্য এর ৩৫% যোগ হয়। সেবাটি যাচাই করার সময় দাম সাময়িক।
+Person {a}: {b} | ব্যক্তি {a}: {b}
+Person {a} | ব্যক্তি {a}
+Remove this person | এই ব্যক্তিকে সরান
+Who they are to you | তিনি আপনার কে
+In your own words: Mother, Father, Grandmother, Mother-in-law. | আপনার নিজের ভাষায়: মা, বাবা, নানি/দাদি, শাশুড়ি।
+Such as Amma, Abba, Nani or Dadu. Your care manager will use it. | যেমন আম্মা, আব্বা, নানি বা দাদু। আপনার কেয়ার ম্যানেজার এই নামেই ডাকবেন।
+Who we will look after | আমরা যাঁদের দেখাশোনা করব
+Start with one person. Add everyone else who lives in this home and needs our care. | একজন দিয়ে শুরু করুন। এই বাসায় থাকেন এবং আমাদের যত্ন দরকার, এমন সবাইকে যোগ করুন।
+Add another person | আরেকজন যোগ করুন
+One booking covers up to {a} people. Call the desk for more. | একটি বুকিংয়ে সর্বোচ্চ {a} জন। বেশি হলে ডেস্কে ফোন করুন।
+Each month, for one person | প্রতি মাসে, একজনের জন্য
+Each month, for {a} people | প্রতি মাসে, {a} জনের জন্য
+Person {a}: say who they are to you, such as Mother or Father. | ব্যক্তি {a}: তিনি আপনার কে, লিখুন, যেমন মা বা বাবা।
+Person {a}: enter their full name. | ব্যক্তি {a}: পুরো নাম লিখুন।
+Person {a}: enter their national ID number (10, 13 or 17 digits). | ব্যক্তি {a}: জাতীয় পরিচয়পত্র নম্বর লিখুন (১০, ১৩ বা ১৭ অঙ্ক)।
+Person {a}: add a photo of their national ID card. | ব্যক্তি {a}: জাতীয় পরিচয়পত্রের ছবি যোগ করুন।
+Person {a}: enter their age. We look after people aged 50 and over. | ব্যক্তি {a}: বয়স লিখুন। আমরা ৫০ বছর বা তার বেশি বয়সীদের দেখাশোনা করি।
+Person {a}: enter their phone number, so we can call them. | ব্যক্তি {a}: ফোন নম্বর লিখুন, যাতে আমরা ফোন করতে পারি।
+Say who person {a} is to you, such as Mother or Father. | ব্যক্তি {a} আপনার কে, লিখুন, যেমন মা বা বাবা।
+Add the person we will look after. | যাঁর দেখাশোনা করব, তাঁকে যোগ করুন।
+One booking can cover up to {a} people. Call the desk for more. | একটি বুকিংয়ে সর্বোচ্চ {a} জন থাকতে পারেন। বেশি হলে ডেস্কে ফোন করুন।
+Each person needs their own national ID number, you included. | আপনিসহ প্রত্যেকের নিজের জাতীয় পরিচয়পত্র নম্বর লাগবে।
+Enter an amount for each person. Use 0 to approve everything yourself. | প্রত্যেকের জন্য অঙ্ক লিখুন। সবকিছু নিজে অনুমোদন করতে চাইলে ০ দিন।
+Enter each person's full name. | প্রত্যেকের পুরো নাম লিখুন।
+Enter each person's age. | প্রত্যেকের বয়স লিখুন।
+Add at least one person to look after. | দেখাশোনার জন্য অন্তত একজনকে যোগ করুন।
+A family can have up to {a} people. | একটি পরিবারে সর্বোচ্চ {a} জন থাকতে পারেন।
+Who they are to the owner | মালিকের সঙ্গে সম্পর্ক
+Mother, Father, Grandmother... | মা, বাবা, নানি/দাদি...
+For one person: | একজনের জন্য:
+{a} for the first person, plus 35% for each more: | প্রথমজনের জন্য {a}, প্রতিজন বাড়তি মানুষের জন্য আরও ৩৫%:
+Anything above these amounts waits for your approval: | এই অঙ্কের বেশি হলে আপনার অনুমোদনের অপেক্ষা করা হয়:
+For something urgent when we can't reach you, we may advance up to {a}, flag it, and add it to the invoice. | জরুরি কিছুতে আপনাকে না পেলে আমরা {a} পর্যন্ত আগাম খরচ করতে পারি, চিহ্নিত করে ইনভয়েসে যোগ করব।
+{a} called at {b} | {a} কল করেছেন {b}-তে
+The missed call came in before the 9:00 deadline. | মিসড কলটি ৯:০০-র সময়সীমার আগেই এসেছে।
+{a} has not called yet | {a} এখনও কল করেননি
+No call from {a} this morning | আজ সকালে {a}-এর কল আসেনি
+Our phone service has been down since 6:50. This is our fault and says nothing about {a}, so we have raised no alarm. | আমাদের ফোন সেবা ৬:৫০ থেকে বন্ধ। দোষ আমাদের, এতে {a}-এর সম্পর্কে কিছু বোঝায় না, তাই কোনো সতর্কতা দিইনি।
+Reminder call to {a} | {a}-কে মনে করিয়ে দেওয়ার কল
+{a} hasn't called. We are checking. | {a} কল করেননি। আমরা খোঁজ নিচ্ছি।
+Call {a} | {a}-কে কল করুন
+{a}: no morning call, by their own choice, so we are not reading anything into the silence. | {a}: নিজের ইচ্ছায় সকালের কল নেই, তাই নীরবতার কোনো অর্থ ধরি না।
+{a}: no morning call. | {a}: সকালের কল নেই।
+That is their choice, so the silence is not watched. | এটা তাঁদের পছন্দ, তাই নীরবতা নজরে রাখা হয় না।
+Saved. The change starts tomorrow, and your care manager will tell {a}. | সংরক্ষিত। বদল কাল থেকে শুরু, আপনার কেয়ার ম্যানেজার {a}-কে জানাবেন।
+{a} gives a missed call each morning. We reject it, so it costs nothing. If it doesn't come, we notice. | {a} প্রতিদিন সকালে মিসড কল দেন। আমরা কেটে দিই, তাই খরচ নেই। কল না এলে আমরা খেয়াল করি।
+A reminder call to {a} | {a}-কে মনে করিয়ে দেওয়ার কল
+Why {a}: no morning call | কেন {a}: সকালের কল নেই
+Each person chooses how much to do, and gets the same care either way. Someone who chose to do nothing is reached by visits and calls from a person. Between those, their silence is not watched. We review this with them every three months. | প্রত্যেকে ঠিক করেন কতটা করবেন, যত্ন একই থাকে। যিনি কিছু না করা বেছে নেন, তাঁর কাছে আমরা ভিজিট ও মানুষের ফোনে পৌঁছাই। এর মাঝে তাঁর নীরবতা নজরে রাখা হয় না। প্রতি তিন মাসে তাঁর সঙ্গে এটি আবার দেখি।
+{a}'s morning call | {a}-এর সকালের কল
+{a} today | আজ {a}
+Next companion call to {a}: {b}. | {a}-কে পরের সঙ্গী কল: {b}।
+{a} saw {b}. They are well. | {a} {b}-কে দেখেছেন। তিনি ভালো আছেন।
+{a} is well. Forgot to call. | {a} ভালো আছেন। কল করতে ভুলে গেছেন।
+{a} is well. The phone was not charged. | {a} ভালো আছেন। ফোনে চার্জ ছিল না।
+{a} needed help. Family spoken to and plan followed. | {a}-এর সাহায্য দরকার ছিল। পরিবারের সঙ্গে কথা হয়েছে, পরিকল্পনা মেনে চলা হয়েছে।
+{a}: sample basic phone | {a}: নমুনা সাধারণ ফোন
+They asked us not to share this. The care lead can see it. | তিনি এটি জানাতে নিষেধ করেছেন। কেয়ার লিড দেখতে পারেন।
+For example: is the geyser working? The reading glasses are broken. | যেমন: গিজার কাজ করছে কি? পড়ার চশমা ভেঙে গেছে।
+Voice recording, 2 Oct. | ভয়েস রেকর্ডিং, ২ অক্টোবর।
+What they have agreed to | তাঁরা যাতে সম্মতি দিয়েছেন
+Money worries are kept private. You will see that something was withheld, not what it was. | টাকার দুশ্চিন্তা গোপন রাখা হয়। কিছু গোপন রাখা হয়েছে তা দেখবেন, কী তা নয়।
+Nothing noted yet this month. | এই মাসে এখনও কিছু লেখা হয়নি।
+{a}'s card | {a}-এর কার্ড
+Parent | অভিভাবক
+Grandmother | নানি/দাদি
+Your booking is approved. Choose the companion you would like for {a}. These are people who work in {b} and have room for another family. | আপনার বুকিং অনুমোদিত। {a}-এর জন্য পছন্দের সঙ্গী বেছে নিন। এঁরা {b} এলাকায় কাজ করেন এবং আরেকটি পরিবারের জন্য জায়গা আছে।
 `;

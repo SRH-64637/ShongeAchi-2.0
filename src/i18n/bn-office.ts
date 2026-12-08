@@ -102,4 +102,26 @@ Within about {a} m | প্রায় {a} মিটারের মধ্য�
 {a} of 10 parents | ১০ জনের মধ্যে {a} জন বাবা-মা
 Not sharing now: | এখন পাঠাচ্ছেন না:
 The photo your care manager took. Tap it to open it full size. | আপনার কেয়ার ম্যানেজারের তোলা ছবি। পুরো আকারে দেখতে ছবিতে চাপুন।
+Families and their plans | পরিবার ও তাদের প্ল্যান
+This month so far. Every plan renews on {a}, in {b} days. | এই মাসে এ পর্যন্ত। সব প্ল্যান নবায়ন হয় {a}, {b} দিন পরে।
+Families on each plan | প্রতিটি প্ল্যানে পরিবার
+{a} families, {b} a month | {a}টি পরিবার, মাসে {b}
+A family, user, city or plan | পরিবার, ব্যবহারকারী, শহর বা প্ল্যান
+No users yet | এখনো কোনো ব্যবহারকারী নেই
+Users of the {a} | {a}-এর ব্যবহারকারী
+Every family | সব পরিবার
+Every plan | সব প্ল্যান
+{a} of {b} families | {b}টি পরিবারের মধ্যে {a}টি
+No family matches. Try fewer words or another filter. | কোনো পরিবার মেলেনি। কম শব্দ বা অন্য ফিল্টার দিয়ে চেষ্টা করুন।
+No families yet. | এখনো কোনো পরিবার নেই।
+Billed: {a} | বিল: {a}
+{a} of {b} visits | {b}টি ভিজিটের মধ্যে {a}টি
+{a} of {b} hours | {b} ঘণ্টার মধ্যে {a} ঘণ্টা
+{a} over the plan | প্ল্যানের চেয়ে {a} বেশি
+Renews | নবায়ন
+Does not renew | নবায়ন হবে না
+in {a} days | {a} দিন পরে
+Cancelled: ends {a} | বাতিল: শেষ হবে {a}
+Paused from {a} | {a} থেকে বিরতি
+Moves to {a} on {b} | {b} থেকে {a}-এ যাবে
 `;

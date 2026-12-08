@@ -3,6 +3,7 @@ import { Phone, TriangleAlert, WifiOff } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Button, cx, Field, inputClass, Note, Panel, PanelHeader, Status, type Tone } from "../../components/ui";
 import { ELDERS, FAMILY, PEOPLE, TODAY } from "../../data/seed";
+import { elderList } from "../../data/elders";
 import { StaffShell } from "../../layouts/StaffShell";
 import { atDhaka, time } from "../../lib/format";
 import { useStore } from "../../state/store";
@@ -25,17 +26,20 @@ const first = (name: string) => name.split(" ")[0];
 const quick = (kind: Case["kind"]) => {
   const neighbour = first(PEOPLE.neighbour.name);
   return {
-    missed: [`${neighbour} answered. Going up now.`, `${neighbour} saw Amma. She is well.`, `${neighbour} is not answering.`],
+    missed: [`${neighbour} answered. Going up now.`, `${neighbour} saw ${main().call}. They are well.`, `${neighbour} is not answering.`],
     serious: ["Care lead acknowledged.", "Phoned the family."],
     unknown: ["Called the number back. No answer.", "Matched to a registered family."],
   }[kind];
 };
 
-const OUTCOMES: Record<Case["kind"], string[]> = {
-  missed: ["Amma is well. She forgot to call.", "Amma is well. Her phone was not charged.", "Amma needed help. Family spoken to and plan followed."],
+/** The person with the morning call: the family's first. */
+const main = () => elderList(ELDERS)[0];
+
+const OUTCOMES = (): Record<Case["kind"], string[]> => ({
+  missed: [`${main().call} is well. Forgot to call.`, `${main().call} is well. The phone was not charged.`, `${main().call} needed help. Family spoken to and plan followed.`],
   serious: ["Care lead reviewed. Family told within the hour.", "Not serious after review. Family told."],
   unknown: ["Wrong number. Nothing to do.", "New number added after confirming by phone."],
-};
+});
 
 export function Desk() {
   const { state, act, toast } = useStore();
@@ -62,7 +66,7 @@ export function Desk() {
             tone: "late" as Tone,
             tag: "Missed morning call",
             family: FAMILY.name,
-            title: `No call from ${ELDERS.amma.name}`,
+            title: `No call from ${main().name}`,
             since: "09:30",
           },
         ]
@@ -147,9 +151,9 @@ export function Desk() {
               <>
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <h3 className="font-bold">{`${ELDERS.amma.name}, ${ELDERS.amma.age}`}</h3>
+                    <h3 className="font-bold">{`${main().name}, ${main().age}`}</h3>
                     <p className="text-sm">
-                      {ELDERS.amma.conditions.map((c, i) => (
+                      {main().conditions.map((c, i) => (
                         <Fragment key={c}>
                           {i > 0 && ", "}
                           <span>{c}</span>
@@ -157,11 +161,11 @@ export function Desk() {
                       ))}
                     </p>
                     <p className="flex items-center gap-1.5 text-sm font-bold text-rose">
-                      <TriangleAlert aria-hidden className="size-4" /> Allergy: {ELDERS.amma.allergies.join(", ")}
+                      <TriangleAlert aria-hidden className="size-4" /> Allergy: {main().allergies.join(", ")}
                     </p>
                   </div>
                   <ul className="text-sm">
-                    <li>Amma: sample basic phone</li>
+                    <li>{`${main().call}: sample basic phone`}</li>
                     <li>
                       {PEOPLE.neighbour.name} (key): {PEOPLE.neighbour.phone}
                     </li>
@@ -174,7 +178,7 @@ export function Desk() {
                   </ul>
                 </div>
                 <Note className="mt-4">
-                  {`Say: "This is Imran from Shongeachi. We haven't had ${first(ELDERS.amma.name)} apa's morning call. Could you look in and call me back?" Don't guess what has happened.`}
+                  {`Say: "This is Imran from Shongeachi. We haven't had ${first(main().name)} apa's morning call. Could you look in and call me back?" Don't guess what has happened.`}
                 </Note>
               </>
             )}
@@ -246,7 +250,7 @@ export function Desk() {
                     {(id) => (
                       <select id={id} className={inputClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
                         <option value="">Choose what happened</option>
-                        {OUTCOMES[current.kind].map((o) => (
+                        {OUTCOMES()[current.kind].map((o) => (
                           <option key={o}>{o}</option>
                         ))}
                       </select>
@@ -275,10 +279,10 @@ export function Desk() {
             <ul className="divide-y divide-line border-t border-line text-sm">
               {[
                 ["07:20", "Unregistered number", "In, rejected, logged for review"],
-                ...(state.check === "received" ? [["07:52", ELDERS.amma.name, "Morning check received"]] : []),
+                ...(state.check === "received" ? [["07:52", main().name, "Morning check received"]] : []),
                 ...(state.check === "missed"
                   ? [
-                      ["09:31", ELDERS.amma.name, "Reminder call, no answer"],
+                      ["09:31", main().name, "Reminder call, no answer"],
                       ["09:36", PEOPLE.neighbour.name, "Asked to look in"],
                     ]
                   : []),

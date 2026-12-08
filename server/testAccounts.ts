@@ -46,6 +46,14 @@ export const TEST_ACCOUNTS: TestAccount[] = [
 /** Sample accounts of the local demo, which also skip the code outside production. */
 const SAMPLE_STAFF = ["admin", "imran"];
 
+/*
+  Addresses that can never receive mail: the reserved names (RFC 2606, RFC 6761) and test.com.
+  Seeded and test accounts use them. The server is told whether to show their codes instead.
+*/
+const NO_INBOX = /@(?:[^@]+\.)?(?:[^@.]+\.(?:test|example|invalid|localhost)|example\.(?:com|net|org)|test\.com)$/i;
+
+export const cannotReceiveMail = (contact: string) => NO_INBOX.test(contact.trim());
+
 /** Whether this account signs in with the password alone, with no emailed code. */
 export function skipsCode(id: string, env: NodeJS.ProcessEnv = process.env) {
   // Accounts made by server/seedLocalUsers.ts (ids "seed-*") have @shongeachi.test emails that can't receive
@@ -70,7 +78,7 @@ export async function addTestAccounts(store: Store, { password, auth, stamp }: {
     await store.transaction(async () => {
       await store.run(
         `INSERT INTO users (id, name, contact, role, title, profile, username, password_hash, auth_id) VALUES (?,?,?,?,?,?,?,?,?)
-         ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, auth_id = COALESCE(users.auth_id, excluded.auth_id), disabled = false`,
+         ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, auth_id = COALESCE(excluded.auth_id, users.auth_id), disabled = false`,
         u.id,
         u.name,
         u.contact,

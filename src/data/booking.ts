@@ -3,7 +3,7 @@
   service. Shared by the public booking form and the server, which checks it.
 */
 import { DISCOUNT, PLANS, SECOND_PARENT } from "./plans.ts";
-import type { Cycle, ElderId, PlanId } from "./types.ts";
+import type { Cycle, PlanId } from "./types.ts";
 
 export const CONDITIONS = [
   "Diabetes",
@@ -56,6 +56,8 @@ export const RELATIONS = ["Daughter", "Son", "Daughter-in-law", "Son-in-law", "O
 export const validNid = (value: string) => /^(\d{10}|\d{13}|\d{17})$/.test(value.replace(/\s/g, ""));
 
 export interface ParentDetails {
+  /** Who they are to the person booking, in their words: "Mother", "Father", "Grandmother". */
+  relation: string;
   name: string;
   /** National ID number. Optional only for records made before it was asked. */
   nid?: string;
@@ -80,8 +82,11 @@ export interface BookingData {
   home: string;
   area: string;
   landmark: string;
-  amma: ParentDetails;
-  abba: ParentDetails;
+  /** The people to look after, one or more, in the order given. */
+  people: ParentDetails[];
+  /** Bookings from before any number of people could be booked. Read them with bookedPeople(). */
+  amma?: ParentDetails;
+  abba?: ParentDetails;
   visitLength: VisitLength;
   /** Extra hours a month the family expects to need, beyond the plan. */
   extraHours: number;
@@ -116,7 +121,7 @@ export interface Candidate {
   availability: string;
 }
 
-/** A photo of an ID card kept for the office: "owner", "amma" or "abba" for a booking, "companion" for an application. Opened at /api/id-photo/<id>. */
+/** A photo of an ID card kept for the office: "owner" or "person-1", "person-2"... for a booking ("amma", "abba" in older ones), "companion" for an application. Opened at /api/id-photo/<id>. */
 export interface IdPhotoRef {
   who: string;
   id: string;
@@ -155,12 +160,30 @@ export function specialistReason(p: Pick<ParentDetails, "conditions" | "mobility
   if (NEED_SPECIALIST_MOBILITY.includes(p.mobility)) return p.mobility;
   return p.conditions.find((c) => NEED_SPECIALIST_CONDITIONS.includes(c)) ?? "";
 }
-export const needsSpecialist = (d: Pick<BookingData, "specialised" | "amma" | "abba">) =>
-  d.specialised || (["amma", "abba"] as ElderId[]).some((e) => specialistReason(d[e]) !== "");
+/** The people of a booking, in order. Older bookings had a mother and a father. */
+export function bookedPeople(d: Pick<BookingData, "people" | "amma" | "abba">): ParentDetails[] {
+  if (d.people?.length) return d.people;
+  return [
+    ...(d.amma ? [{ ...d.amma, relation: d.amma.relation || "Mother" }] : []),
+    ...(d.abba ? [{ ...d.abba, relation: d.abba.relation || "Father" }] : []),
+  ];
+}
 
-/** The monthly plan fee for two parents, after the discount for paying ahead, in US$. */
-export function monthlyFee(plan: PlanId, cycle: Cycle) {
+/** The most people one booking may cover. */
+export const MAX_PEOPLE = 6;
+
+/** The ID photo key of the nth person (from 0). Older bookings used "amma" and "abba". */
+export const personPhotoKey = (index: number) => `person-${index + 1}`;
+
+export const needsSpecialist = (d: Pick<BookingData, "specialised" | "people" | "amma" | "abba">) =>
+  d.specialised || bookedPeople(d).some((p) => specialistReason(p) !== "");
+
+/** One person's price, plus a share for each more person in the same home (SECOND_PARENT, 35%). */
+export const peopleFactor = (people: number) => 1 + SECOND_PARENT * Math.max(0, people - 1);
+
+/** The monthly plan fee for this many people, after the discount for paying ahead, in US$. */
+export function monthlyFee(plan: PlanId, cycle: Cycle, people = 2) {
   const base = PLANS.find((p) => p.id === plan)?.price ?? 0;
-  return Math.round(base * (1 + SECOND_PARENT) * (1 - DISCOUNT[cycle]) * 100) / 100;
+  return Math.round(base * peopleFactor(people) * (1 - DISCOUNT[cycle]) * 100) / 100;
 }
 export const JOINING_FEE = 49;

@@ -362,5 +362,5 @@ export function useStore() {
 
 /** The active list: only medicines a named person has confirmed (FR-47). */
 export function useMedicines(elder: ElderId): Medicine[] {
-  return useStore().state.medicines[elder];
+  return useStore().state.medicines[elder] ?? [];
 }

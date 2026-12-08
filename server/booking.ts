@@ -15,6 +15,8 @@ import {
   RELATIONS,
   TIMES_OF_DAY,
   VISIT_LENGTHS,
+  bookedPeople,
+  MAX_PEOPLE,
   type Booking,
   type BookingData,
   type ParentDetails,
@@ -23,6 +25,7 @@ import {
   type IdPhotoRef,
 } from "../src/data/booking.ts";
 import { ELDERS_PER_FAMILY, isSpecialised, LEVELS, MAX_ELDERS } from "../src/data/companions.ts";
+import { joinNames } from "../src/data/elders.ts";
 import { PLANS } from "../src/data/plans.ts";
 import type { Cycle, ElderId, FamilyProfile, PlanId } from "../src/data/types.ts";
 import type { Input, OfficeAction } from "./actions.ts";
@@ -45,8 +48,10 @@ const nidOf = (value: unknown, message: string) => {
   return nid;
 };
 
-function readParent(value: unknown, who: "mother" | "father"): ParentDetails {
+function readParent(value: unknown, index: number): ParentDetails {
   const p = (value && typeof value === "object" ? value : {}) as Input;
+  const relation = text(p.relation, 40, `Say who person ${index + 1} is to you, such as Mother or Father.`);
+  const who = `${relation.toLowerCase()}`;
   const age = Math.round(Number(p.age));
   if (!(age >= 50 && age <= 120)) throw new Failure(400, `Enter your ${who}'s age. We serve parents aged 50 and over.`);
   const memory = oneOf(p.memory, MEMORY);
@@ -61,7 +66,8 @@ function readParent(value: unknown, who: "mother" | "father"): ParentDetails {
   return {
     name: text(p.name, 80, `Enter your ${who}'s full name.`),
     nid: nidOf(p.nid, `Enter your ${who}'s national ID number (10, 13 or 17 digits).`),
-    call: text(p.call, 30) || (who === "mother" ? "Amma" : "Abba"),
+    relation,
+    call: text(p.call, 30) || relation,
     age,
     phone: phone(p.phone, `Enter your ${who}'s phone number, so we can call them.`),
     conditions: list(p.conditions, CONDITIONS),
@@ -73,6 +79,13 @@ function readParent(value: unknown, who: "mother" | "father"): ParentDetails {
     careNeeds: text(p.careNeeds, 1000),
     techLevel,
   };
+}
+
+function readPeople(value: unknown): ParentDetails[] {
+  const list = Array.isArray(value) ? value : [];
+  if (!list.length) throw new Failure(400, "Add the person we will look after.");
+  if (list.length > MAX_PEOPLE) throw new Failure(400, `One booking can cover up to ${MAX_PEOPLE} people. Call the desk for more.`);
+  return list.map((p, i) => readParent(p, i));
 }
 
 /** Checks everything the booking form sends. `now` is Dhaka time. */
@@ -102,8 +115,7 @@ export function readBooking(input: Input, now: string): BookingData {
     home: text(input.home, 200, "Enter your parents' home address in Dhaka."),
     area: text(input.area, 40, "Choose your parents' area."),
     landmark: text(input.landmark, 120),
-    amma: readParent(input.amma, "mother"),
-    abba: readParent(input.abba, "father"),
+    people: readPeople(input.people),
     visitLength: oneOf(
       input.visitLength,
       VISIT_LENGTHS.map((v) => v.id),
@@ -116,9 +128,9 @@ export function readBooking(input: Input, now: string): BookingData {
     decisionMaker: text(input.decisionMaker, 120),
     notes: text(input.notes, 1500),
   };
-  if (data.amma.nid === data.abba.nid || data.owner.nid === data.amma.nid || data.owner.nid === data.abba.nid)
-    throw new Failure(400, "Each person needs their own national ID number: you, your mother and your father.");
-  if ([data.amma, data.abba].some((p) => p.memory.startsWith("Mild dementia")) && !data.decisionMaker)
+  const nids = [data.owner.nid, ...data.people.map((p) => p.nid)];
+  if (new Set(nids).size !== nids.length) throw new Failure(400, "Each person needs their own national ID number, you included.");
+  if (data.people.some((p) => p.memory.startsWith("Mild dementia")) && !data.decisionMaker)
     throw new Failure(400, "A parent with dementia needs a named person who decides for them. Enter their name and relation.");
   return data;
 }
@@ -140,12 +152,15 @@ type Row = {
   carer_id: string;
   note: string;
 };
+/** Bookings from before any number of people could be booked had a mother and a father. */
+const withPeople = (d: BookingData): BookingData => ({ ...d, people: bookedPeople(d) });
+
 const toBooking = (r: Row): Booking => ({
   id: r.id,
   ref: r.ref,
   status: r.status,
   createdAt: r.created_at,
-  data: JSON.parse(r.data) as BookingData,
+  data: withPeople(JSON.parse(r.data) as BookingData),
   specialised: r.specialised,
   familyId: r.family_id,
   decidedAt: r.decided_at,
@@ -198,6 +213,7 @@ export async function profileFromBooking(store: Store, d: BookingData): Promise<
   const staff = (role: string) => ({ name: "", role, since: "", checks: "", phone: service?.desk.phone ?? "" });
   const elder = (id: ElderId, p: ParentDetails) => ({
     id,
+    relation: p.relation,
     call: p.call,
     name: p.name,
     banglaName: "",
@@ -228,7 +244,7 @@ export async function profileFromBooking(store: Store, d: BookingData): Promise<
       daughter: { name: d.owner.name, where: `${d.owner.relation}, in ${d.owner.city}`, phone: d.owner.phone },
       son: { name: "", phone: "", where: "" },
     },
-    elders: { amma: elder("amma", d.amma), abba: elder("abba", d.abba) },
+    elders: Object.fromEntries(bookedPeople(d).map((p, i) => [`e${i + 1}`, elder(`e${i + 1}`, p)])),
     emergency: {
       hospital: "",
       hospitalRoute: "",
@@ -266,26 +282,44 @@ async function familyId(store: Store, name: string) {
 export async function checkCapacity(
   store: Store,
   carerId: string,
-  opts: { specialised?: boolean; family?: string; /** Count other families' pending choices as taken places, except this booking's. */ reserveExcept?: string } = {},
+  opts: {
+    specialised?: boolean;
+    family?: string;
+    /** How many people the family to take on has. Without it: the family's own count, or 2. */
+    people?: number;
+    /** Count other families' pending choices as taken places, except this booking's. */
+    reserveExcept?: string;
+  } = {},
 ) {
   const carer = await store.one<{ name: string; profile: string; created_at: Date }>(
     "SELECT name, profile, created_at FROM users WHERE id = ? AND role = 'carer' AND NOT disabled",
     carerId,
   );
   if (!carer) throw new Failure(404, "We can't find that care manager.");
+  // Places are counted in people, not families: a family may have one person or several.
   const { n } = (await store.one<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM carer_assignments WHERE user_id = ? AND main AND family_id <> ?",
+    `SELECT COALESCE(SUM(${FAMILY_PEOPLE}), 0)::int AS n FROM carer_assignments a JOIN families f ON f.id = a.family_id
+     WHERE a.user_id = ? AND a.main AND a.family_id <> ?`,
     carerId,
     opts.family ?? "",
   ))!;
   const held =
     opts.reserveExcept === undefined
       ? 0
-      : (await store.one<{ n: number }>("SELECT COUNT(*) AS n FROM bookings WHERE status = 'selected' AND carer_id = ? AND id <> ?", carerId, opts.reserveExcept))!.n;
-  if ((n + held + 1) * ELDERS_PER_FAMILY > MAX_ELDERS)
+      : (await store.one<{ n: number }>(
+          `SELECT COALESCE(SUM(${BOOKING_PEOPLE}), 0)::int AS n FROM bookings k WHERE k.status = 'selected' AND k.carer_id = ? AND k.id <> ?`,
+          carerId,
+          opts.reserveExcept,
+        ))!.n;
+  const adding =
+    opts.people ??
+    (opts.family
+      ? ((await store.one<{ n: number }>(`SELECT ${FAMILY_PEOPLE}::int AS n FROM families f WHERE f.id = ?`, opts.family))?.n ?? ELDERS_PER_FAMILY)
+      : ELDERS_PER_FAMILY);
+  if (Number(n) + Number(held) + Number(adding) > MAX_ELDERS)
     throw new Failure(
       409,
-      `${carer.name} already looks after ${(n + held) * ELDERS_PER_FAMILY} parents. The limit is ${MAX_ELDERS}: choose someone else as main care manager.`,
+      `${carer.name} already looks after ${Number(n) + Number(held)} people. The limit is ${MAX_ELDERS}: choose someone else as main care manager.`,
     );
   if (opts.specialised && !isSpecialised(companionProfile(carer.profile, new Date(carer.created_at).toISOString().slice(0, 10))))
     throw new Failure(
@@ -295,22 +329,26 @@ export async function checkCapacity(
   return carer;
 }
 
-/** Companions a family may choose: in their line of work for these parents and with room for two more. */
+/** How many people a family (alias f) or a booking (alias k) has. Bookings from before any number could be booked had two. */
+const FAMILY_PEOPLE = "(SELECT COUNT(*) FROM jsonb_object_keys((f.profile::jsonb) -> 'elders'))";
+const BOOKING_PEOPLE = `COALESCE(jsonb_array_length((k.data::jsonb) -> 'people'), ${ELDERS_PER_FAMILY})`;
+
+/** Companions a family may choose: in their line of work for these parents and with room for all of them. */
 export async function candidatesFor(store: Store, userId: string): Promise<Candidate[]> {
   const row = await store.one<Row>("SELECT * FROM bookings WHERE user_id = ? AND status = 'approved' ORDER BY n DESC LIMIT 1", userId);
   if (!row) return [];
   const b = toBooking(row);
-  const carers = await store.all<{ id: string; name: string; profile: string; created_at: Date; families: number }>(
+  const carers = await store.all<{ id: string; name: string; profile: string; created_at: Date; people: number }>(
     `SELECT u.id, u.name, u.profile, u.created_at,
-       (SELECT COUNT(*) FROM carer_assignments a WHERE a.user_id = u.id AND a.main)::int
-       + (SELECT COUNT(*) FROM bookings k WHERE k.carer_id = u.id AND k.status = 'selected' AND k.id <> ?)::int AS families
+       (SELECT COALESCE(SUM(${FAMILY_PEOPLE}), 0) FROM carer_assignments a JOIN families f ON f.id = a.family_id WHERE a.user_id = u.id AND a.main)::int
+       + (SELECT COALESCE(SUM(${BOOKING_PEOPLE}), 0) FROM bookings k WHERE k.carer_id = u.id AND k.status = 'selected' AND k.id <> ?)::int AS people
      FROM users u WHERE u.role = 'carer' AND NOT u.disabled ORDER BY u.name`,
     b.id,
   );
   return carers
     .map((c) => ({ c, p: companionProfile(c.profile, new Date(c.created_at).toISOString().slice(0, 10)) }))
     // Full: already looking after (or promised to) as many parents as allowed.
-    .filter(({ c }) => (c.families + 1) * ELDERS_PER_FAMILY <= MAX_ELDERS)
+    .filter(({ c }) => Number(c.people) + bookedPeople(b.data).length <= MAX_ELDERS)
     .filter(({ p }) => !b.specialised || isSpecialised(p))
     .map(({ c, p }) => ({
       id: c.id,
@@ -362,7 +400,7 @@ export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
       const carerId = text(input.carer, 60, "Choose a companion.");
       if (!(await candidatesFor(store, user.id)).some((c) => c.id === carerId))
         throw new Failure(409, "This companion is not available for your parents. Choose someone else.");
-      const carer = await checkCapacity(store, carerId, { specialised: b.specialised, reserveExcept: b.id });
+      const carer = await checkCapacity(store, carerId, { specialised: b.specialised, reserveExcept: b.id, people: bookedPeople(b.data).length });
       const contact = await store.one<{ contact: string }>("SELECT contact FROM users WHERE id = ?", carerId);
       await store.run("UPDATE bookings SET status = 'selected', carer = ?, carer_id = ? WHERE id = ?", carer.name, carerId, b.id);
       await store.audit(now, b.data.owner.name, `Chose ${carer.name} for ${b.ref}: the office will set the interview and first visit`);
@@ -370,7 +408,7 @@ export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
         notify?.(
           admin.contact,
           `${b.data.owner.name} chose a companion`,
-          `${b.data.owner.name} chose ${carer.name} for ${b.data.amma.name} and ${b.data.abba.name} (${b.ref}). Set the interview and the first visit in Office, Bookings.`,
+          `${b.data.owner.name} chose ${carer.name} for ${joinNames(bookedPeople(b.data).map((p) => p.name))} (${b.ref}). Set the interview and the first visit in Office, Bookings.`,
         );
       if (contact)
         notify?.(
@@ -396,7 +434,10 @@ export const BOOKING_ACTIONS: Record<string, OfficeAction> = {
       if (interview && (!TIME.test(interview) || interview.slice(0, 10) <= now.slice(0, 10) || interview > visit))
         throw new Failure(400, "The interview must be from tomorrow, and before the first visit.");
       const mainId = text(input.carer, 60) || b.carerId;
-      const main = await checkCapacity(store, text(mainId, 60, "Choose the main care manager."), { specialised: b.specialised });
+      const main = await checkCapacity(store, text(mainId, 60, "Choose the main care manager."), {
+        specialised: b.specialised,
+        people: bookedPeople(b.data).length,
+      });
       const backupId = text(input.backup, 60);
       if (backupId && backupId === mainId) throw new Failure(400, "The backup must be someone else.");
       const profile = await profileFromBooking(store, b.data);

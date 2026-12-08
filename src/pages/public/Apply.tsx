@@ -6,7 +6,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { IdPhotoField, type PhotoFile } from "../../components/IdPhotoField";
 import { Choice, FormError, LongText, Section, Text, Ticks, Tick } from "../../components/forms";
-import { Button, ButtonLink, cx, Panel } from "../../components/ui";
+import { Button, ButtonLink, Panel } from "../../components/ui";
 import { AREAS, AVAILABILITY, EDUCATION, GENDERS, LANGUAGES, LEVELS, SKILLS } from "../../data/companions";
 import { dayLong, dhakaStamp, time } from "../../lib/format";
 import { api } from "../../state/store";
@@ -33,37 +33,34 @@ const blank = {
   agree: false,
 };
 
-/** Interview times, grouped by day. */
+/** The interview: first a day, then one of that day's free times. */
 function Times({ times, value, onChange }: { times: string[]; value: string; onChange: (v: string) => void }) {
-  const days = [...new Set(times.map((t) => t.slice(0, 10)))];
+  const [day, setDay] = useState(value.slice(0, 10));
   if (!times.length) return <p className="text-sm text-mauve sm:col-span-2">Loading interview times.</p>;
+  const days = [...new Set(times.map((t) => t.slice(0, 10)))];
+  const onDay = times.filter((t) => t.startsWith(day));
   return (
-    <fieldset className="sm:col-span-2">
-      <legend className="mb-2 text-sm font-semibold">Choose a time (Dhaka time, at our Dhanmondi office)</legend>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {days.map((day) => (
-          <div key={day} className="rounded-control border border-line p-2">
-            <p className="mb-1 text-sm font-semibold">{dayLong(day)}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {times
-                .filter((t) => t.startsWith(day))
-                .map((t) => (
-                  <label
-                    key={t}
-                    className={cx(
-                      "flex min-h-10 cursor-pointer items-center rounded-control border px-3 text-sm font-semibold has-focus-visible:outline-3 has-focus-visible:outline-plum",
-                      value === t ? "border-plum bg-plum text-cream" : "border-line-strong bg-white hover:border-plum",
-                    )}
-                  >
-                    <input type="radio" name="interview" className="sr-only" checked={value === t} onChange={() => onChange(t)} />
-                    {time(dhakaStamp(t))}
-                  </label>
-                ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </fieldset>
+    <>
+      <Choice
+        label="Day"
+        value={days.includes(day) ? day : ""}
+        onChange={(d) => {
+          setDay(d);
+          onChange("");
+        }}
+        options={[{ value: "", label: "Choose a day" }, ...days.map((d) => ({ value: d, label: dayLong(d) }))]}
+      />
+      <Choice
+        label="Time"
+        hint="Dhaka time, at our Dhanmondi office"
+        value={onDay.includes(value) ? value : ""}
+        onChange={onChange}
+        options={[
+          { value: "", label: day && onDay.length ? "Choose a time" : "Choose a day first" },
+          ...onDay.map((t) => ({ value: t, label: time(dhakaStamp(t)) })),
+        ]}
+      />
+    </>
   );
 }
 

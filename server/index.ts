@@ -37,6 +37,7 @@ const api = createApi({
   trustProxy: config.trustProxy,
   mail: config.mail,
   supabase: config.supabase,
+  testInboxes: !config.production,
 });
 
 const headers: Record<string, string> = {

@@ -3,10 +3,11 @@ import { Link } from "react-router";
 import { DayLine, type DayEvent } from "../../components/DayLine";
 import { Avatar, ButtonLink, PageHeader, Panel, PanelHeader, ToneDot, type Tone } from "../../components/ui";
 import { PLANS } from "../../data/plans";
+import { elderList, joinNames } from "../../data/elders";
 import { ELDERS, PEOPLE, TODAY, VISITS } from "../../data/seed";
 import { atDhaka, cityById, dayLong, daysBetween, taka, time, weekday } from "../../lib/format";
 import { needsApproval, overdueItems, useStore } from "../../state/store";
-import { MissedAlert, MorningStatus } from "./morning";
+import { MissedAlert, morningPeople, MorningStatus } from "./morning";
 
 export function hoursUsedThisMonth(items: { hours: number; state: string; due: string }[]) {
   return items.filter((i) => i.due.startsWith(TODAY.slice(0, 7)) && (i.state === "done" || i.state === "verified")).reduce((sum, i) => sum + i.hours, 0);
@@ -31,7 +32,7 @@ function NeedRow({ to, tone, title, detail, end }: { to: string; tone: Tone; tit
 /** Before the first visit: what it is for, and what starts after it. */
 function FirstVisit() {
   const next = VISITS.find((v) => v.status === "scheduled");
-  const parents = `${ELDERS.amma.call} and ${ELDERS.abba.call}`;
+  const parents = joinNames(elderList(ELDERS).map((e) => e.call));
   return (
     <Panel className="p-4 sm:p-6">
       <h2 className="display text-xl sm:text-2xl">
@@ -70,7 +71,7 @@ export function Today() {
       ? []
       : [
           state.check === "received"
-            ? { at: "07:52", label: "Amma's morning call", kind: "check" as const }
+            ? { at: "07:52", label: `${morningPeople().main}'s morning call`, kind: "check" as const }
             : { at: "09:00", label: "Morning call deadline", kind: "pending" as const },
         ]),
     ...(next?.date === TODAY ? [{ at: next.time, label: `${next.carer.split(" ")[0]} visits`, kind: "task" as const }] : []),
@@ -78,7 +79,7 @@ export function Today() {
 
   return (
     <>
-      <PageHeader title="Amma and Abba today">
+      <PageHeader title={`${joinNames(elderList(ELDERS).map((e) => e.call))} today`}>
         {weekday(now, undefined, true)} {time(now)} for them, {time(now, tz)} {weekday(now, tz, true)} for you.
       </PageHeader>
 
@@ -156,7 +157,11 @@ export function Today() {
               ) : (
                 <p className="text-sm text-plum-tint">Your care manager will call you to book the first visit.</p>
               )}
-              {ELDERS.amma.nextCompanionCall && <p className="mt-2 text-sm">Next companion call to Amma and Abba: {ELDERS.amma.nextCompanionCall}.</p>}
+              {elderList(ELDERS)[0]?.nextCompanionCall && (
+                <p className="mt-2 text-sm">
+                  {`Next companion call to ${joinNames(elderList(ELDERS).map((e) => e.call))}: ${elderList(ELDERS)[0].nextCompanionCall}.`}
+                </p>
+              )}
             </div>
           </Panel>
 

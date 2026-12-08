@@ -3,8 +3,9 @@
   One care manager can serve many families; each family has one main care manager and any
   number of backups. Every change is checked and recorded by the server.
 */
+import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { monthlyFee } from "../data/booking";
+import { MAX_PEOPLE, monthlyFee } from "../data/booking";
 import { PLANS } from "../data/plans";
 import type { FamilyAdmin, PlanId } from "../data/types";
 import { dayLong, dayMonth, usd } from "../lib/format";
@@ -127,12 +128,17 @@ function Companions({ family }: { family: FamilyAdmin }) {
   );
 }
 
-const blank = { name: "", city: "", home: "", ownerName: "", ownerContact: "", ammaName: "", ammaAge: "", abbaName: "", abbaAge: "" };
+const blank = { name: "", city: "", home: "", ownerName: "", ownerContact: "" };
+type NewPerson = { key: number; relation: string; name: string; age: string };
+let lastPerson = 0;
+const blankPerson = (): NewPerson => ({ key: ++lastPerson, relation: "", name: "", age: "" });
 
 function NewFamily({ onDone }: { onDone: () => void }) {
   const { act, toast } = useStore();
   const [f, setF] = useState(blank);
+  const [people, setPeople] = useState(() => [blankPerson()]);
   const [busy, setBusy] = useState(false);
+  const putPerson = (key: number, change: Partial<NewPerson>) => setPeople((all) => all.map((p) => (p.key === key ? { ...p, ...change } : p)));
   const field = (key: keyof typeof blank, label: string, extra: { type?: string; hint?: string; autoComplete?: string } = {}) => (
     <Field label={label} hint={extra.hint}>
       {(id, describedBy) => (
@@ -158,13 +164,13 @@ function NewFamily({ onDone }: { onDone: () => void }) {
       city: f.city,
       home: f.home,
       owner: { name: f.ownerName, contact: f.ownerContact },
-      amma: { name: f.ammaName, age: Number(f.ammaAge) },
-      abba: { name: f.abbaName, age: Number(f.abbaAge) },
+      people: people.map((p) => ({ relation: p.relation, name: p.name, age: Number(p.age) })),
     });
     setBusy(false);
     if (!ok) return;
     toast("Family added. The owner can sign in with their email.");
     setF(blank);
+    setPeople([blankPerson()]);
     onDone();
   }
 
@@ -172,13 +178,41 @@ function NewFamily({ onDone }: { onDone: () => void }) {
     <form onSubmit={(e) => void submit(e)} className="grid grid-cols-1 gap-3 border-t border-line px-4 py-4 sm:grid-cols-2 sm:px-6">
       {field("name", "Family name", { hint: "For example: Hossain" })}
       {field("city", "Where the owner lives", { hint: "City, for time zones and invoices" })}
-      <div className="sm:col-span-2">{field("home", "Parents' home in Dhaka", { hint: "Full address, for visits and the emergency card" })}</div>
+      <div className="sm:col-span-2">{field("home", "Their home in Dhaka", { hint: "Full address, for visits and the emergency card" })}</div>
       {field("ownerName", "Owner's full name")}
       {field("ownerContact", "Owner's email", { type: "email", hint: "They sign in with a code sent here" })}
-      {field("ammaName", "Mother's full name")}
-      {field("ammaAge", "Mother's age", { type: "number" })}
-      {field("abbaName", "Father's full name")}
-      {field("abbaAge", "Father's age", { type: "number" })}
+      {people.map((p, i) => (
+        <fieldset key={p.key} className="grid grid-cols-1 gap-3 border-t border-line pt-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_7rem_auto]">
+          <legend className="mb-1 text-sm font-bold">{`Person ${i + 1}`}</legend>
+          <Field label="Who they are to the owner" hint="Mother, Father, Grandmother...">
+            {(id, describedBy) => (
+              <input id={id} aria-describedby={describedBy} className={inputClass} value={p.relation} required onChange={(e) => putPerson(p.key, { relation: e.target.value })} />
+            )}
+          </Field>
+          <Field label="Full name">
+            {(id) => <input id={id} className={inputClass} value={p.name} required onChange={(e) => putPerson(p.key, { name: e.target.value })} />}
+          </Field>
+          <Field label="Age">
+            {(id) => (
+              <input id={id} type="number" className={inputClass} value={p.age} required onChange={(e) => putPerson(p.key, { age: e.target.value })} />
+            )}
+          </Field>
+          {people.length > 1 && (
+            <div className="flex items-end">
+              <Button variant="quiet" onClick={() => setPeople((all) => all.filter((x) => x.key !== p.key))}>
+                Remove
+              </Button>
+            </div>
+          )}
+        </fieldset>
+      ))}
+      {people.length < MAX_PEOPLE && (
+        <div className="sm:col-span-2">
+          <Button variant="secondary" onClick={() => setPeople((all) => [...all, blankPerson()])}>
+            <Plus aria-hidden className="size-4" /> Add another person
+          </Button>
+        </div>
+      )}
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" disabled={busy}>
           Add family
@@ -219,7 +253,7 @@ export function FamilyAccounts() {
                 {f.city && ". "}
                 <span>{`${plan(f.plan)} plan`}</span>
               </p>
-              <p className="tnum text-sm text-mauve">{`${usd(monthlyFee(f.plan as PlanId, f.cycle))} a month, paid ${f.cycle}`}</p>
+              <p className="tnum text-sm text-mauve">{`${usd(monthlyFee(f.plan as PlanId, f.cycle, Object.keys(f.profile.elders).length))} a month, paid ${f.cycle}`}</p>
               <p className="text-sm text-mauve">
                 {f.visits ? `${f.visits} visits recorded, the last on ${dayLong(f.lastVisit.slice(0, 10))}` : "No visits recorded yet"}
               </p>

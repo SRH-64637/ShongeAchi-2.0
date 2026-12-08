@@ -3,16 +3,19 @@ import { useState } from "react";
 import { EmergencyCard } from "../../components/EmergencyCard";
 import { Button, ButtonLink, Dialog, PageHeader, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { ELDERS, EMERGENCY, PEOPLE } from "../../data/seed";
+import { elderIds, elderOptions, pickElder } from "../../data/elders";
 import type { ElderId } from "../../data/types";
 import { dayMonth, stamp } from "../../lib/format";
 import { useStore } from "../../state/store";
 
 export function CardPage() {
   const { state, act, toast } = useStore();
-  const [elder, setElder] = useState<ElderId>("amma");
+  const [chosen, setElder] = useState<ElderId>(() => pickElder(ELDERS, null));
+  const elder = pickElder(ELDERS, chosen);
   const [confirm, setConfirm] = useState(false);
-  const version = state.cardVersion[elder];
-  const call = ELDERS[elder].call;
+  const version = state.cardVersion[elder] ?? 1;
+  const call = ELDERS[elder]?.call ?? "";
+  const views = state.cardViews[elder] ?? [];
 
   const replace = async () => {
     setConfirm(false);
@@ -23,16 +26,15 @@ export function CardPage() {
     <>
       <PageHeader title="Emergency card">By the door and in the wallet. A neighbour or doctor can read it with no app and no signal.</PageHeader>
 
-      <Segmented
-        label="Whose card"
-        className="no-print mb-4"
-        value={elder}
-        onChange={setElder}
-        options={[
-          { value: "amma", label: "Amma's card" },
-          { value: "abba", label: "Abba's card" },
-        ]}
-      />
+      {elderIds(ELDERS).length > 1 && (
+        <Segmented
+          label="Whose card"
+          className="no-print mb-4"
+          value={elder}
+          onChange={setElder}
+          options={elderOptions(ELDERS, (e) => `${e.call}'s card`)}
+        />
+      )}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
         <div className="min-w-0">
@@ -64,13 +66,13 @@ export function CardPage() {
           <Panel>
             <PanelHeader title="Who opened the page" />
             <ul className="divide-y divide-line border-y border-line">
-              {state.cardViews[elder].map((v) => (
+              {views.map((v) => (
                 <li key={v.at + v.where} className="px-4 py-2 text-sm sm:px-5">
                   <span className="block font-semibold">{stamp(v.at)}</span>
                   <span className="text-xs text-mauve">{v.where}</span>
                 </li>
               ))}
-              {state.cardViews[elder].length === 0 && <li className="px-5 py-3 text-sm text-mauve">Nobody has opened this card.</li>}
+              {views.length === 0 && <li className="px-5 py-3 text-sm text-mauve">Nobody has opened this card.</li>}
             </ul>
             <div className="p-4 sm:px-5">
               <p className="mb-2 text-xs text-mauve">We message you every time. If a card is lost, switch it off.</p>

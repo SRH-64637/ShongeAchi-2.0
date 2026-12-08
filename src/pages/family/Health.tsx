@@ -5,11 +5,12 @@ import { PrescriptionReader } from "../../components/PrescriptionReader";
 import { Button, ButtonLink, inputClass, Note, PageHeader, Panel, PanelHeader, Segmented, Status } from "../../components/ui";
 import { ELDERS, PEOPLE, TODAY } from "../../data/seed";
 import { prepareFile } from "../../lib/readDocument";
+import { elderIds, elderOptions, pickElder } from "../../data/elders";
 import type { ElderId } from "../../data/types";
 import { dayMonth } from "../../lib/format";
 import { familyPlace, useMedicines, useStore } from "../../state/store";
 
-const asElder = (v: string | null | undefined): ElderId => (v === "abba" ? "abba" : "amma");
+const asElder = (v: string | null | undefined): ElderId => pickElder(ELDERS, v);
 
 export function Health() {
   const [params, setParams] = useSearchParams();
@@ -45,16 +46,15 @@ export function Health() {
         What a doctor needs, in one place. A person confirms every medicine against its prescription.
       </PageHeader>
 
-      <Segmented
-        label="Whose record"
-        className="mb-4"
-        value={elder}
-        onChange={(v) => setParams({ who: v }, { replace: true })}
-        options={[
-          { value: "amma", label: `Amma, ${ELDERS.amma.age}` },
-          { value: "abba", label: `Abba, ${ELDERS.abba.age}` },
-        ]}
-      />
+      {elderIds(ELDERS).length > 1 && (
+        <Segmented
+          label="Whose record"
+          className="mb-4"
+          value={elder}
+          onChange={(v) => setParams({ who: v }, { replace: true })}
+          options={elderOptions(ELDERS)}
+        />
+      )}
 
       <div className="space-y-4 lg:space-y-6">
         <Panel className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-6">
@@ -125,12 +125,12 @@ export function Health() {
           <Panel>
             <PanelHeader title="Questions for the doctor" />
             <ul className="divide-y divide-line border-t border-line">
-              {state.questions[elder].map((q, i) => (
+              {(state.questions[elder] ?? []).map((q, i) => (
                 <li key={`${q}-${i}`} className="px-4 py-2.5 text-sm sm:px-6">
                   {q}
                 </li>
               ))}
-              {state.questions[elder].length === 0 && <li className="px-6 py-3 text-sm text-mauve">No questions yet.</li>}
+              {(state.questions[elder] ?? []).length === 0 && <li className="px-6 py-3 text-sm text-mauve">No questions yet.</li>}
             </ul>
             <form onSubmit={addQuestion} className="flex gap-2 border-t border-line px-4 py-3 sm:px-6">
               <input
@@ -247,9 +247,9 @@ export function HealthSummary() {
           </tbody>
         </table>
         <h3 className="mt-4 font-bold">Questions to ask</h3>
-        {state.questions[elder].length ? (
+        {(state.questions[elder] ?? []).length ? (
           <ul className="list-disc pl-5 text-sm">
-            {state.questions[elder].map((q, i) => (
+            {(state.questions[elder] ?? []).map((q, i) => (
               <li key={i}>{q}</li>
             ))}
           </ul>
@@ -260,7 +260,9 @@ export function HealthSummary() {
         <p className="text-sm">
           {elder === "amma"
             ? "Knee pain on stairs. Two night doses of Metformin missed (29 and 30 Nov). HbA1c test overdue since 30 Nov."
-            : "Hearing better with new batteries. Eye check-up booked for 10 Dec."}
+            : elder === "abba"
+              ? "Hearing better with new batteries. Eye check-up booked for 10 Dec."
+              : "Nothing noted yet this month."}
         </p>
         <p className="mt-5 border-t border-line pt-2 text-xs text-mauve">
           Prepared by non-clinical staff from confirmed prescriptions. Not a diagnosis. Please check doses against the original prescription.

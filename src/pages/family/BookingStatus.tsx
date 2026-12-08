@@ -2,12 +2,13 @@
   A family account with no family open yet: someone who has just booked, or a member not yet
   added to a family. Shows the booking and what happens next.
 */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Logo } from "../../components/Logo";
 import { SignOutButton } from "../../components/SignOutButton";
 import { Button, ButtonLink, Panel, PanelHeader } from "../../components/ui";
-import { VISIT_LENGTHS, type Booking, type Candidate } from "../../data/booking";
+import { bookedPeople, VISIT_LENGTHS, type Booking, type Candidate } from "../../data/booking";
+import { joinNames } from "../../data/elders";
 import { PLANS } from "../../data/plans";
 import { LangToggle } from "../../i18n/LangToggle";
 import { translate } from "../../i18n/translate";
@@ -28,7 +29,7 @@ function Choose({ booking }: { booking: Booking }) {
   };
   return (
     <>
-      <p className="mt-2">{`Your booking is approved. Choose the companion you would like for ${booking.data.amma.name} and ${booking.data.abba.name}. These are people who work in ${booking.data.area} and have room for another family.`}</p>
+      <p className="mt-2">{`Your booking is approved. Choose the companion you would like for ${joinNames(bookedPeople(booking.data).map((p) => p.name))}. These are people who work in ${booking.data.area} and have room for another family.`}</p>
       {state.candidates.length === 0 && (
         <Panel as="div" className="mt-4 p-5">
           <p>No companion is free right now for your parents' needs. The office will contact you within a couple of days.</p>
@@ -176,10 +177,12 @@ export function BookingStatus() {
               <dd>{PLANS.find((p) => p.id === booking.data.plan)?.name}</dd>
               <dt className="text-mauve">Home</dt>
               <dd>{`${booking.data.home}, ${booking.data.area}`}</dd>
-              <dt className="text-mauve">Mother</dt>
-              <dd>{`${booking.data.amma.name}, ${booking.data.amma.age}`}</dd>
-              <dt className="text-mauve">Father</dt>
-              <dd>{`${booking.data.abba.name}, ${booking.data.abba.age}`}</dd>
+              {bookedPeople(booking.data).map((p, i) => (
+                <Fragment key={`${p.name}-${i}`}>
+                  <dt className="text-mauve">{p.relation}</dt>
+                  <dd>{`${p.name}, ${p.age}`}</dd>
+                </Fragment>
+              ))}
               <dt className="text-mauve">Visits</dt>
               <dd>{VISIT_LENGTHS.find((v) => v.id === booking.data.visitLength)?.label}</dd>
               <dt className="text-mauve">First visit asked for</dt>

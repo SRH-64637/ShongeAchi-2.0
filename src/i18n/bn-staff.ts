@@ -113,6 +113,25 @@ Awaiting | অপেক্ষায়
 Grace until 8 Dec | ৮ ডিস পর্যন্ত ছাড়
 Reads and changes of sensitive data | সংবেদনশীল তথ্য দেখা ও বদলের হিসাব
 Entries can't be edited | লেখা বদলানো যায় না
+Search | খুঁজুন
+A word, a name or a family | একটি শব্দ, নাম বা পরিবার
+Person | ব্যক্তি
+Everyone | সবাই
+Every role | সব ভূমিকা
+Show routine entries too | নিয়মিত লেখাগুলোও দেখান
+({a}: sign-ins, own account settings, steps of work) | ({a}টি: সাইন-ইন, নিজের অ্যাকাউন্টের সেটিং, কাজের ধাপ)
+Clear search and filters | খোঁজা ও ফিল্টার মুছুন
+Loading the audit log. | অডিট লগ আনা হচ্ছে।
+{a} of {b} entries, in {c} groups | {b}টির মধ্যে {a}টি লেখা, {c}টি দলে
+Nothing matches. Try fewer words or another filter. | কিছু মেলেনি। কম শব্দ বা অন্য ফিল্টার দিয়ে চেষ্টা করুন।
+Not about one family | কোনো একটি পরিবারের নয়
+Family owner | পরিবারের মালিক
+Family member | পরিবারের সদস্য
+Family viewer | পরিবারের দর্শক
+Care lead | কেয়ার লিড
+System | সিস্টেম
+Parents | বাবা-মা
+Applicant or visitor | আবেদনকারী বা দর্শক
 Who | কে
 Possible penicillin. A penicillin allergy is on record. | পেনিসিলিন থাকতে পারে। রেকর্ডে পেনিসিলিন অ্যালার্জি আছে।
 Can't reach Shongeachi. Check your connection and try again. | সঙ্গে আছি-তে পৌঁছানো যাচ্ছে না। সংযোগ দেখে আবার চেষ্টা করুন।

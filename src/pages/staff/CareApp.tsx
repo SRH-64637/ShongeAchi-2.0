@@ -10,6 +10,7 @@ import { DemoPanel } from "../../components/DemoPanel";
 import { SignOutButton } from "../../components/SignOutButton";
 import { Button, ButtonLink, cx, Field, inputClass, Note, Panel, Segmented, Status, Switch } from "../../components/ui";
 import { URGENT_ADVANCE_LIMIT } from "../../data/plans";
+import { elderList } from "../../data/elders";
 import { ELDERS, FAMILY, PEOPLE, TODAY } from "../../data/seed";
 import { prepareFile, readReceipt, type ScannedReceipt } from "../../lib/readDocument";
 import { asUpload, clock, MAX_SECONDS, useRecorder } from "../../lib/recorder";
@@ -234,14 +235,17 @@ export function CareToday() {
                 {open ? (
                   <>
                     <p className="mt-2 text-sm">
-                      <span>{`${ELDERS.amma.name}, ${ELDERS.amma.age}`}</span>. <span>{`${ELDERS.abba.name}, ${ELDERS.abba.age}`}</span>. {t.openItems}:{" "}
+                      {elderList(ELDERS).map((e) => (
+                        <span key={e.id}>{`${e.name}, ${e.age}. `}</span>
+                      ))}
+                      {t.openItems}:{" "}
                       <span className="tnum">{openItems}</span>.
                     </p>
-                    {[...ELDERS.amma.instructions, ...ELDERS.abba.instructions].length > 0 && (
+                    {elderList(ELDERS).flatMap((e) => e.instructions).length > 0 && (
                       <>
                         <p className="mt-3 text-sm font-bold">{t.howThey}</p>
                         <ul className="list-disc pl-5 text-sm">
-                          {[...ELDERS.amma.instructions, ...ELDERS.abba.instructions].map((i) => (
+                          {elderList(ELDERS).flatMap((e) => e.instructions).map((i) => (
                             <li key={i}>{i}</li>
                           ))}
                         </ul>
@@ -577,7 +581,7 @@ function useWork(): FamilyWork[] {
       familyId: open.id,
       family: open.name,
       area: open.area,
-      elders: { amma: ELDERS.amma.name, abba: ELDERS.abba.name },
+      elders: Object.fromEntries(elderList(ELDERS).map((e) => [e.id, e.name])),
       limits: state.limits,
       items: state.items.filter(OPEN),
     },
@@ -593,7 +597,7 @@ function FamilyTitle({ w }: { w: FamilyWork }) {
       <div className="min-w-0">
         <h2 className="display text-xl">{w.family}</h2>
         <p className="text-sm text-mauve">
-          <span>{`${w.elders.amma}, ${w.elders.abba}`}</span>
+          <span>{Object.values(w.elders).join(", ")}</span>
           {w.area && (
             <>
               . <span>{w.area}</span>

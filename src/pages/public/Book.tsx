@@ -1,9 +1,9 @@
 /*
-  Book care for your parents, in four steps: the plan, you, your parents, and the service.
+  Book care in four steps: the plan, you, the people we will look after (one or more), and the service.
   Sending it makes your account and a booking; the office then chooses your care manager and
   confirms the first visit (server/booking.ts). Your family's page opens once it is confirmed.
 */
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { Choice, FormError, LongText, Section, Text, Tick, Ticks } from "../../components/forms";
@@ -13,9 +13,11 @@ import {
   COMPANION_GENDER,
   CONDITIONS,
   JOINING_FEE,
+  MAX_PEOPLE,
   MEMORY,
   MOBILITY,
   monthlyFee,
+  personPhotoKey,
   PHONE_USE,
   RELATIONS,
   specialistReason,
@@ -25,18 +27,24 @@ import {
   validNid,
 } from "../../data/booking";
 import { AREAS } from "../../data/companions";
+import { joinNames } from "../../data/elders";
 import { EXTRAS, PLAN_ROWS, PLANS } from "../../data/plans";
 import type { Cycle, PlanId } from "../../data/types";
 import { CITIES, usd } from "../../lib/format";
 import { IdPhotoField, type PhotoFile } from "../../components/IdPhotoField";
 import { useStore } from "../../state/store";
 
-const STEPS = ["Plan", "You", "Your parents", "The service"] as const;
+const STEPS = ["Plan", "You", "Who we care for", "The service"] as const;
 
-const blankParent = (call: string): Omit<ParentDetails, "age" | "techLevel"> & { age: string; techLevel: string } => ({
+let lastKey = 0;
+/** One person to look after, as the form keeps them. `key` keeps each one's fields in place when one is removed. */
+const blankParent = (): Omit<ParentDetails, "age" | "techLevel"> & { age: string; techLevel: string; key: number; photo: PhotoFile | null } => ({
+  key: ++lastKey,
+  photo: null,
+  relation: "",
   name: "",
   nid: "",
-  call,
+  call: "",
   age: "",
   phone: "",
   conditions: [],
@@ -58,7 +66,7 @@ function PlanCards({ plan, cycle, onPlan, onCycle }: { plan: PlanId; cycle: Cycl
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-[60ch] text-sm text-mauve">
-          Prices are a month for both parents in the same home (one parent's price plus 35%). They are provisional while we test the service.
+          Prices are a month for one person. Each more person in the same home adds 35% of that. They are provisional while we test the service.
         </p>
         <Segmented
           label="How often you pay"
@@ -103,7 +111,7 @@ function PlanCards({ plan, cycle, onPlan, onCycle }: { plan: PlanId; cycle: Cycl
                 </span>
               </span>
               <span className="tnum display mt-2 block text-3xl">
-                {usd(monthlyFee(p.id, cycle))} <span className="text-sm font-normal">a month</span>
+                {usd(monthlyFee(p.id, cycle, 1))} <span className="text-sm font-normal">a month</span>
               </span>
               <span className="mt-1 block text-sm font-semibold">{p.forWhom}</span>
               <span className="mt-2 block text-sm">{p.summary}</span>
@@ -139,17 +147,16 @@ function PlanCards({ plan, cycle, onPlan, onCycle }: { plan: PlanId; cycle: Cycl
 }
 
 function ParentFields({
-  title,
+  number,
   value,
   onChange,
-  photo,
-  onPhoto,
+  onRemove,
 }: {
-  title: string;
+  number: number;
   value: ParentForm;
   onChange: (p: ParentForm) => void;
-  photo: PhotoFile | null;
-  onPhoto: (p: PhotoFile | null) => void;
+  /** Absent for the only person: a booking needs at least one. */
+  onRemove?: () => void;
 }) {
   const put =
     <K extends keyof ParentForm>(key: K) =>
@@ -157,11 +164,17 @@ function ParentFields({
       onChange({ ...value, [key]: v });
   const reason = specialistReason(value);
   return (
-    <Section title={title}>
+    <Section title={value.relation.trim() ? `Person ${number}: ${value.relation.trim()}` : `Person ${number}`}>
+      <Text
+        label="Who they are to you"
+        value={value.relation}
+        onChange={put("relation")}
+        hint="In your own words: Mother, Father, Grandmother, Mother-in-law."
+      />
       <Text label="Full name" value={value.name} onChange={put("name")} />
-      <Text label="What you call them" value={value.call} onChange={put("call")} hint="Amma, Abba, Ma, Baba. Your care manager will use it." />
+      <Text label="What you call them" value={value.call} onChange={put("call")} hint="Such as Amma, Abba, Nani or Dadu. Your care manager will use it." />
       <Text label="National ID number" inputMode="numeric" value={value.nid ?? ""} onChange={put("nid")} hint="10, 13 or 17 digits, as on their NID card." />
-      <IdPhotoField label="Photo of their national ID card" value={photo} onChange={onPhoto} />
+      <IdPhotoField label="Photo of their national ID card" value={value.photo} onChange={put("photo")} />
       <Text label="Age" type="number" inputMode="numeric" min="50" max="120" value={value.age} onChange={put("age")} />
       <Text label="Their phone number" type="tel" value={value.phone} onChange={put("phone")} hint="For the morning call and for us to reach them." />
       <Ticks label="Health conditions" options={CONDITIONS} value={value.conditions} onChange={put("conditions")} />
@@ -193,6 +206,13 @@ function ParentFields({
         onChange={put("careNeeds")}
         hint="Anything that helps us care for them well: diet, routines, what upsets them, who they trust."
       />
+      {onRemove && (
+        <div className="sm:col-span-2">
+          <Button variant="quiet" onClick={onRemove}>
+            Remove this person
+          </Button>
+        </div>
+      )}
     </Section>
   );
 }
@@ -206,10 +226,12 @@ export function Book() {
   const [cycle, setCycle] = useState<Cycle>((["monthly", "quarterly", "yearly"] as Cycle[]).find((c) => c === params.get("cycle")) ?? "monthly");
   const [owner, setOwner] = useState({ name: "", nid: "", email: "", phone: "", city: CITIES[0].label as string, relation: RELATIONS[0] as string });
   const [password, setPassword] = useState("");
-  const [photos, setPhotos] = useState<{ owner: PhotoFile | null; amma: PhotoFile | null; abba: PhotoFile | null }>({ owner: null, amma: null, abba: null });
+  const [ownerPhoto, setOwnerPhoto] = useState<PhotoFile | null>(null);
   const [home, setHome] = useState({ home: "", area: AREAS[0].name, landmark: "" });
-  const [amma, setAmma] = useState(blankParent("Amma"));
-  const [abba, setAbba] = useState(blankParent("Abba"));
+  const [people, setPeople] = useState(() => [blankParent()]);
+  const putPerson = (key: number) => (p: ParentForm) => setPeople((all) => all.map((x) => (x.key === key ? p : x)));
+  const removePerson = (key: number) => setPeople((all) => all.filter((x) => x.key !== key));
+  const addPerson = () => setPeople((all) => (all.length < MAX_PEOPLE ? [...all, blankParent()] : all));
   const [service, setService] = useState({
     visitLength: "standard" as string,
     extraHours: "0",
@@ -224,7 +246,7 @@ export function Book() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const dementia = [amma, abba].some((p) => p.memory.startsWith("Mild dementia"));
+  const dementia = people.some((p) => p.memory.startsWith("Mild dementia"));
   const putService =
     <K extends keyof typeof service>(key: K) =>
     (v: (typeof service)[K]) =>
@@ -236,21 +258,20 @@ export function Book() {
       if (!owner.name.trim()) return "Enter your full name.";
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner.email)) return "Enter an email address like name@example.com.";
       if (!validNid(owner.nid)) return "Enter your national ID number (10, 13 or 17 digits).";
-      if (!photos.owner) return "Add a photo of your national ID card.";
+      if (!ownerPhoto) return "Add a photo of your national ID card.";
       if (!owner.phone.trim()) return "Enter your phone or WhatsApp number.";
       if (password.length < 8) return "Use at least 8 characters.";
     }
     if (step === 2) {
       if (!home.home.trim()) return "Enter your parents' home address in Dhaka.";
-      for (const [p, who] of [
-        [amma, "mother"],
-        [abba, "father"],
-      ] as const) {
-        if (!p.name.trim()) return `Enter your ${who}'s full name.`;
-        if (!validNid(p.nid ?? "")) return `Enter your ${who}'s national ID number (10, 13 or 17 digits).`;
-        if (!photos[who === "mother" ? "amma" : "abba"]) return `Add a photo of your ${who}'s national ID card.`;
-        if (!(Number(p.age) >= 50)) return `Enter your ${who}'s age. We serve parents aged 50 and over.`;
-        if (!p.phone.trim()) return `Enter your ${who}'s phone number, so we can call them.`;
+      for (const [i, p] of people.entries()) {
+        const n = i + 1;
+        if (!p.relation.trim()) return `Person ${n}: say who they are to you, such as Mother or Father.`;
+        if (!p.name.trim()) return `Person ${n}: enter their full name.`;
+        if (!validNid(p.nid ?? "")) return `Person ${n}: enter their national ID number (10, 13 or 17 digits).`;
+        if (!p.photo) return `Person ${n}: add a photo of their national ID card.`;
+        if (!(Number(p.age) >= 50)) return `Person ${n}: enter their age. We look after people aged 50 and over.`;
+        if (!p.phone.trim()) return `Person ${n}: enter their phone number, so we can call them.`;
         if (p.memory === "Advanced dementia")
           return "We can't yet look after a parent with advanced dementia safely, so we can't take this booking. Call the desk and we will help you find who can.";
       }
@@ -277,16 +298,20 @@ export function Book() {
     setBusy(true);
     setError("");
     try {
-      const parent = (p: ParentForm) => ({ ...p, age: Number(p.age), techLevel: Number(p.techLevel) });
+      const parent = (form: ParentForm) => {
+        const { key, photo, ...p } = form;
+        void key;
+        void photo;
+        return { ...p, age: Number(p.age), techLevel: Number(p.techLevel) };
+      };
       await signInWith("/book", {
         plan,
         cycle,
         owner,
         password,
-        idPhotos: photos,
+        idPhotos: { owner: ownerPhoto, ...Object.fromEntries(people.map((p, i) => [personPhotoKey(i), p.photo])) },
         ...home,
-        amma: parent(amma),
-        abba: parent(abba),
+        people: people.map(parent),
         ...service,
         extraHours: Number(service.extraHours) || 0,
       });
@@ -352,7 +377,7 @@ export function Book() {
             >
               <Text label="Full name" value={owner.name} onChange={(v) => setOwner({ ...owner, name: v })} autoComplete="name" />
               <Text label="Your national ID number" inputMode="numeric" value={owner.nid} onChange={(v) => setOwner({ ...owner, nid: v })} hint="10, 13 or 17 digits. We check it before the first visit." />
-              <IdPhotoField label="Photo of your national ID card" value={photos.owner} onChange={(p) => setPhotos((old) => ({ ...old, owner: p }))} />
+              <IdPhotoField label="Photo of your national ID card" value={ownerPhoto} onChange={setOwnerPhoto} />
               <Choice label="You are their" value={owner.relation} onChange={(v) => setOwner({ ...owner, relation: v })} options={RELATIONS} />
               <Text
                 label="Email"
@@ -400,8 +425,26 @@ export function Book() {
                 hint="Helps us find it the first time."
               />
             </Section>
-            <ParentFields title="Your mother" value={amma} onChange={setAmma} photo={photos.amma} onPhoto={(p) => setPhotos((old) => ({ ...old, amma: p }))} />
-            <ParentFields title="Your father" value={abba} onChange={setAbba} photo={photos.abba} onPhoto={(p) => setPhotos((old) => ({ ...old, abba: p }))} />
+            <div>
+              <h2 className="text-lg font-bold">Who we will look after</h2>
+              <p className="text-sm text-mauve">Start with one person. Add everyone else who lives in this home and needs our care.</p>
+            </div>
+            {people.map((p, i) => (
+              <ParentFields
+                key={p.key}
+                number={i + 1}
+                value={p}
+                onChange={putPerson(p.key)}
+                onRemove={people.length > 1 ? () => removePerson(p.key) : undefined}
+              />
+            ))}
+            {people.length < MAX_PEOPLE ? (
+              <Button variant="secondary" onClick={addPerson}>
+                <Plus aria-hidden className="size-4" /> Add another person
+              </Button>
+            ) : (
+              <p className="text-sm text-mauve">{`One booking covers up to ${MAX_PEOPLE} people. Call the desk for more.`}</p>
+            )}
           </Panel>
         )}
 
@@ -476,12 +519,12 @@ export function Book() {
                 <div className="flex justify-between gap-3">
                   <dt className="text-mauve">For</dt>
                   <dd className="text-right font-semibold">
-                    <span>{amma.name}</span> {amma.name && abba.name && <span>and</span>} <span>{abba.name}</span>
+                    {joinNames(people.map((p) => p.name.trim()))}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-mauve">Each month, both parents</dt>
-                  <dd className="tnum font-semibold">{usd(monthlyFee(plan, cycle))}</dd>
+                  <dt className="text-mauve">{people.length === 1 ? "Each month, for one person" : `Each month, for ${people.length} people`}</dt>
+                  <dd className="tnum font-semibold">{usd(monthlyFee(plan, cycle, people.length))}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-mauve">Joining assessment, once</dt>

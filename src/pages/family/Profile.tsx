@@ -5,14 +5,15 @@
   here and changed through the care manager.
 */
 import { Pencil } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { CompanionTags } from "../../components/CompanionAdmin";
 import { List, Pairs, ParentDetails } from "../../components/FamilyDetails";
 import { Choice, FormError, LongText, Section, Text, Tick, Ticks } from "../../components/forms";
 import { Avatar, Button, Note, PageHeader, Panel, PanelHeader, Status } from "../../components/ui";
-import { ASSISTANCE, MEMORY, MOBILITY } from "../../data/booking";
-import { DISCOUNT, PLAN_ROWS, PLANS, SECOND_PARENT } from "../../data/plans";
+import { ASSISTANCE, MEMORY, MOBILITY, peopleFactor } from "../../data/booking";
+import { elderIds, elderList, relationOf } from "../../data/elders";
+import { DISCOUNT, PLAN_ROWS, PLANS } from "../../data/plans";
 import type { ElderId, FamilyProfile, Staff } from "../../data/types";
 import { usd } from "../../lib/format";
 import { useStore } from "../../state/store";
@@ -68,7 +69,9 @@ function EditForm({ profile, onDone }: { profile: FamilyProfile; onDone: () => v
       instructions: e.instructions.join("\n"),
     };
   };
-  const [elders, setElders] = useState({ amma: elderForm("amma"), abba: elderForm("abba") });
+  const [elders, setElders] = useState<Record<ElderId, ElderForm>>(() =>
+    Object.fromEntries(elderIds(profile.elders).map((id) => [id, elderForm(id)])),
+  );
   const pick = (p: Person): Person => ({ name: p.name, phone: p.phone, where: p.where });
   const [son, setSon] = useState(pick(profile.people.son));
   const [neighbour, setNeighbour] = useState(pick(profile.people.neighbour));
@@ -119,8 +122,9 @@ function EditForm({ profile, onDone }: { profile: FamilyProfile; onDone: () => v
 
   return (
     <form onSubmit={save} className="space-y-6 p-4 sm:p-6">
-      {parent("amma", "Mother")}
-      {parent("abba", "Father")}
+      {elderList(profile.elders).map((e) => (
+        <Fragment key={e.id}>{parent(e.id, relationOf(e))}</Fragment>
+      ))}
       <Section title="You and the home">
         <Text label="Your phone" value={ownerPhone} onChange={setOwnerPhone} inputMode="tel" autoComplete="tel" />
         <Text label="Landmark near the home" hint="To find the home quickly" value={landmark} onChange={setLandmark} />
@@ -192,7 +196,7 @@ export function FamilyProfilePage() {
   const today = nowStamp.slice(0, 10);
   const owner = user?.role === "owner";
   const plan = PLANS.find((p) => p.id === state.plan)!;
-  const monthly = Math.round(plan.price * (1 + SECOND_PARENT) * (1 - DISCOUNT[state.cycle]) * 100) / 100;
+  const monthly = Math.round(plan.price * peopleFactor(Object.keys(profile.elders).length) * (1 - DISCOUNT[state.cycle]) * 100) / 100;
   const contact = (c: { name: string; phone: string; where?: string }) => (c.name ? <Contact c={c} /> : undefined);
   const team = [people.manager, people.backup, people.lead].filter((p, i, all) => p.name && all.findIndex((q) => q.name === p.name) === i);
 
@@ -217,12 +221,12 @@ export function FamilyProfilePage() {
             <EditForm profile={profile} onDone={() => setEditing(false)} />
           ) : (
             <div className="grid gap-5 px-4 pb-5 sm:px-6 md:grid-cols-2">
-              {(["amma", "abba"] as const).map((id) => (
+              {elderIds(elders).map((id) => (
                 <div key={id}>
-                  <ParentDetails elder={elders[id]} title={id === "amma" ? "Mother" : "Father"} />
+                  <ParentDetails elder={elders[id]} title={relationOf(elders[id])} />
                   <div className="mt-2 text-sm">
                     <span className="text-mauve">Medicines: </span>
-                    {state.medicines[id].length ? <List items={state.medicines[id].map((m) => `${m.name} ${m.dose}`)} /> : <span>None confirmed yet</span>}
+                    {state.medicines[id]?.length ? <List items={state.medicines[id].map((m) => `${m.name} ${m.dose}`)} /> : <span>None confirmed yet</span>}
                   </div>
                 </div>
               ))}

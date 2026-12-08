@@ -1,7 +1,11 @@
 import type { Booking, Candidate } from "./booking.ts";
 import type { Application, CompanionLevel, CompanionProfile } from "./companions.ts";
 
-export type ElderId = "amma" | "abba";
+/**
+  A parent or other older person the family looks after. Older families use "amma" and "abba";
+  people added since are "e1", "e2" and so on. A family has one or more, in the order given.
+*/
+export type ElderId = string;
 
 export interface Medicine {
   name: string;
@@ -13,6 +17,8 @@ export interface Medicine {
 
 export interface Elder {
   id: ElderId;
+  /** Who they are to the family, in the family's words: "Mother", "Father", "Grandmother". */
+  relation?: string;
   /** What the family calls them. */
   call: string;
   name: string;
@@ -346,6 +352,13 @@ export interface FamilyAdmin {
   name: string;
   city: string;
   plan: string;
+  /** A cheaper plan chosen for the next renewal (BR-03), or null. */
+  nextPlan: string | null;
+  /** The day a pause starts, or null. */
+  pausedFrom: string | null;
+  cancelled: boolean;
+  /** What the family used, by month (YYYY-MM): visits recorded and flexible hours of finished care items. */
+  usage: Record<string, { visits: number; hours: number }>;
   members: { id: string; name: string; contact: string; role: string }[];
   companions: { id: string; name: string; main: boolean; since: string }[];
   /** The parents, home, contacts and emergency plan, for the office. */

@@ -4,6 +4,7 @@
 */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import { AuditLog } from "../../components/AuditLog";
 import { Bookings } from "../../components/BookingAdmin";
 import { Applications, CompanionList } from "../../components/CompanionAdmin";
 import { CompanionMap } from "../../components/CompanionMap";
@@ -12,6 +13,7 @@ import { ReportsToCheck } from "../../components/ReportCheck";
 import { Records } from "../../components/RecordsAdmin";
 import { DraftCheck } from "../../components/DraftCheck";
 import { emergencyDue, FamilyAccounts } from "../../components/FamilyAccounts";
+import { PlanUsage } from "../../components/PlanUsage";
 import { DEMO_PEOPLE } from "../../components/SignInGate";
 import { Button, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { IDEAL_ELDERS, MAX_ELDERS } from "../../data/companions";
@@ -173,10 +175,12 @@ export function Office() {
   const [params] = useSearchParams();
   const lead = user?.role === "lead";
   const asked = params.get("tab") as Tab | null;
-  const [tab, setTab] = useState<Tab>(asked && TABS.includes(asked) ? asked : lead ? "drafts" : "overview");
+  // Visit reports are the care lead's: the administrator has no such section.
+  const open = (t: Tab | null): t is Tab => !!t && TABS.includes(t) && (lead || t !== "reports");
+  const [tab, setTab] = useState<Tab>(open(asked) ? asked : lead ? "drafts" : "overview");
   // A link to another section while the office is open, such as from the family's booking page.
   useEffect(() => {
-    if (asked && TABS.includes(asked)) setTab(asked);
+    if (open(asked)) setTab(asked);
   }, [asked]);
   const booked = state.bookings.filter((b) => ["requested", "approved", "selected"].includes(b.status)).length;
   const waiting = state.applications.filter((a) => a.status === "interview" || a.status === "interviewed").length;
@@ -199,7 +203,9 @@ export function Office() {
           { value: "records", label: "Voice notes" },
           { value: "plans", label: "Plans" },
           { value: "drafts", label: state.drafts.length ? `Medicine drafts (${state.drafts.length})` : "Medicine drafts" },
-          { value: "reports", label: state.reportsToCheck.length ? `Visit reports (${state.reportsToCheck.length})` : "Visit reports" },
+          ...(lead
+            ? [{ value: "reports" as Tab, label: state.reportsToCheck.length ? `Visit reports (${state.reportsToCheck.length})` : "Visit reports" }]
+            : []),
           { value: "invoices", label: "Invoices" },
           { value: "audit", label: "Audit log" },
         ]}
@@ -263,6 +269,16 @@ export function Office() {
               head={["Plan", "Monthly", "Visits", "Flexible hours", "Calls"]}
               rows={PLANS.map((p) => [p.name, `US$${p.price}`, String(p.visits), String(p.hours), p.calls])}
             />
+            <div className="border-t-4 border-line">
+              {lead ? (
+                <>
+                  <PanelHeader title="Families and their plans" />
+                  <Only role="admin" />
+                </>
+              ) : (
+                <PlanUsage />
+              )}
+            </div>
           </>
         )}
         {tab === "accounts" && !lead && state.leads.length > 0 && (
@@ -274,15 +290,7 @@ export function Office() {
             />
           </>
         )}
-        {tab === "reports" &&
-          (lead ? (
-            <ReportsToCheck />
-          ) : (
-            <>
-              <PanelHeader title="Visit reports to approve" />
-              <Only role="lead" />
-            </>
-          ))}
+        {tab === "reports" && lead && <ReportsToCheck />}
         {tab === "drafts" && (
           <>
             <PanelHeader title="Confirm against the prescription" aside={<span className="text-xs text-mauve">For the care lead</span>} />
@@ -314,10 +322,14 @@ export function Office() {
           </>
         )}
         {tab === "audit" && (
-          <>
-            <PanelHeader title="Reads and changes of sensitive data" aside={<span className="text-xs text-mauve">Entries can't be edited</span>} />
-            {lead ? <Only role="admin" /> : <Rows head={["When (Dhaka)", "Who", "What"]} rows={state.audit.map((a) => [stamp(a.at), a.who, a.what])} />}
-          </>
+          lead ? (
+            <>
+              <PanelHeader title="Reads and changes of sensitive data" />
+              <Only role="admin" />
+            </>
+          ) : (
+            <AuditLog />
+          )
         )}
       </Panel>
     </StaffShell>

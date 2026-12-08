@@ -30,7 +30,9 @@ export function Qr({ value, label }: { value: string; label: string }) {
 export function EmergencyCard({ elder, version }: { elder: ElderId; version: number }) {
   const e = ELDERS[elder];
   const medicines = useMedicines(elder);
-  const token = useStore().state.cardTokens[elder];
+  const token = useStore().state.cardTokens[elder] ?? "";
+  // The open family may not have this person (the website's sample card, for example).
+  if (!e) return null;
   return (
     <article className="print-flush mx-auto w-full max-w-md overflow-hidden rounded-paper border-2 border-ink bg-white text-ink">
       <header className="flex flex-wrap items-center justify-between gap-x-3 bg-rose px-4 py-3 text-white">

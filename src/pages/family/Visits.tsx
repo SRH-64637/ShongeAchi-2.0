@@ -157,7 +157,7 @@ export function VisitReport() {
                       {row.rating === "private"
                         ? approved
                           ? "They asked us to keep this private."
-                          : "Amma asked us not to share this. The care lead can see it."
+                          : "They asked us not to share this. The care lead can see it."
                         : row.note}
                     </dd>
                     <dd>

@@ -2,6 +2,7 @@
   A family's parents, home, contacts and emergency plan, as label and value pairs. The office
   sees it for every family; the family sees its own on its profile page.
 */
+import { elderList, relationOf } from "../data/elders";
 import type { ReactNode } from "react";
 import { PHONE_USE, VISIT_LENGTHS } from "../data/booking";
 import type { Elder, FamilyProfile } from "../data/types";
@@ -62,8 +63,9 @@ export function FamilyDetails({ profile }: { profile: FamilyProfile }) {
   const contact = (c: { name: string; phone: string; where?: string }) => (c.name ? <Contact c={c} /> : undefined);
   return (
     <div className="grid gap-5 md:grid-cols-2">
-      <ParentDetails elder={elders.amma} title="Mother" />
-      <ParentDetails elder={elders.abba} title="Father" />
+      {elderList(elders).map((e) => (
+        <ParentDetails key={e.id} elder={e} title={relationOf(e)} />
+      ))}
       <div>
         <h4 className="mb-1 font-semibold">Home and contacts</h4>
         <Pairs

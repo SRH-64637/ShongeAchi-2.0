@@ -2,9 +2,11 @@ import { Printer, ReceiptText } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { ItemRow, ReceiptSlip } from "../../components/care";
 import { Button, Dialog, Field, inputClass, PageHeader, Panel, PanelHeader } from "../../components/ui";
-import { PLANS, SECOND_PARENT, URGENT_ADVANCE_LIMIT } from "../../data/plans";
+import { peopleFactor } from "../../data/booking";
+import { elderList } from "../../data/elders";
+import { PLANS, URGENT_ADVANCE_LIMIT } from "../../data/plans";
 import { ELDERS, TODAY } from "../../data/seed";
-import type { LedgerLine } from "../../data/types";
+import type { ElderId, LedgerLine } from "../../data/types";
 import { aboutUsd, dayMonth, taka, usd } from "../../lib/format";
 import { needsApproval, useStore } from "../../state/store";
 
@@ -19,11 +21,15 @@ export function Money() {
   const [open, setOpen] = useState<LedgerLine | null>(null);
   const [editing, setEditing] = useState(false);
   const [limitError, setLimitError] = useState("");
-  const [draft, setDraft] = useState({ amma: String(state.limits.amma), abba: String(state.limits.abba) });
+  // One limit for each of the family's people (FR-37).
+  const people = elderList(ELDERS);
+  const asText = (limits: Record<ElderId, number>) => Object.fromEntries(people.map((e) => [e.id, String(limits[e.id] ?? "")]));
+  const [draft, setDraft] = useState(() => asText(state.limits));
+  const saved = JSON.stringify(state.limits);
 
   useEffect(() => {
-    setDraft({ amma: String(state.limits.amma), abba: String(state.limits.abba) });
-  }, [state.limits.amma, state.limits.abba]);
+    setDraft(asText(state.limits));
+  }, [saved]);
 
   const approvals = needsApproval(state.items);
   const committed = state.items.filter((i) => i.state === "approved" && i.vendorCost + i.fee > 0);
@@ -31,21 +37,20 @@ export function Money() {
   const vendor = lines.reduce((s, l) => s + l.vendorCost, 0);
   const fees = lines.reduce((s, l) => s + l.fee, 0);
   const plan = PLANS.find((p) => p.id === state.plan)!;
-  const planFee = plan.price * (1 + SECOND_PARENT);
+  const planFee = plan.price * peopleFactor(people.length);
 
   const saveLimits = async (e: FormEvent) => {
     e.preventDefault();
-    if ([draft.amma, draft.abba].some((v) => v.trim() === "" || !(Number(v) >= 0))) {
-      setLimitError("Enter an amount for each parent. Use 0 to approve everything yourself.");
+    if (people.some((e) => (draft[e.id] ?? "").trim() === "" || !(Number(draft[e.id]) >= 0))) {
+      setLimitError("Enter an amount for each person. Use 0 to approve everything yourself.");
       return;
     }
     setLimitError("");
-    const clean = (v: string) => Math.round(Number(v));
-    const limits = { amma: clean(draft.amma), abba: clean(draft.abba) };
-    if (!(await act("limits.set", limits))) return;
-    setDraft({ amma: String(limits.amma), abba: String(limits.abba) });
+    const limits = Object.fromEntries(people.map((e) => [e.id, Math.round(Number(draft[e.id]))])) as Record<ElderId, number>;
+    if (!(await act("limits.set", { limits }))) return;
+    setDraft(asText(limits));
     setEditing(false);
-    toast(`Limits saved. Amma ${taka(limits.amma)}, Abba ${taka(limits.abba)}.`);
+    toast(`Limits saved. ${people.map((e) => `${e.call} ${taka(limits[e.id])}`).join(", ")}.`);
   };
 
   const receiptButton = (l: LedgerLine) =>
@@ -181,10 +186,16 @@ export function Money() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[55ch]">
               <h2 className="display text-lg">Your spending limits</h2>
-              <p className="mt-1 text-sm">
-                Anything above <strong className="tnum">{taka(state.limits.amma)}</strong> for Amma, or{" "}
-                <strong className="tnum">{taka(state.limits.abba)}</strong> for Abba, waits for your approval. For something urgent when we can't reach you, we
-                may advance up to {taka(URGENT_ADVANCE_LIMIT)}, flag it, and add it to the invoice.
+              <p className="mt-1 text-sm">Anything above these amounts waits for your approval:</p>
+              <ul className="mt-1 text-sm">
+                {people.map((e) => (
+                  <li key={e.id} className="tnum">
+                    <span className="font-semibold">{e.call}</span>: <span>{taka(state.limits[e.id] ?? 0)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-sm">
+                {`For something urgent when we can't reach you, we may advance up to ${taka(URGENT_ADVANCE_LIMIT)}, flag it, and add it to the invoice.`}
               </p>
             </div>
             {!editing && (
@@ -195,8 +206,8 @@ export function Money() {
           </div>
           {editing && (
             <form onSubmit={saveLimits} noValidate className="mt-4 flex flex-wrap items-end gap-3">
-              {(["amma", "abba"] as const).map((who) => (
-                <Field key={who} label={`${ELDERS[who].call}, in taka`} className="w-40">
+              {people.map(({ id: who, call }) => (
+                <Field key={who} label={`${call}, in taka`} className="w-40">
                   {(id) => (
                     <input
                       id={id}
@@ -204,7 +215,7 @@ export function Money() {
                       inputMode="numeric"
                       min="0"
                       className={inputClass}
-                      value={draft[who]}
+                      value={draft[who] ?? ""}
                       onChange={(e) => setDraft({ ...draft, [who]: e.target.value })}
                     />
                   )}
@@ -216,7 +227,7 @@ export function Money() {
                 onClick={() => {
                   setEditing(false);
                   setLimitError("");
-                  setDraft({ amma: String(state.limits.amma), abba: String(state.limits.abba) });
+                  setDraft(asText(state.limits));
                 }}
               >
                 Cancel

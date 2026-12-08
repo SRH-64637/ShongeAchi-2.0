@@ -4,7 +4,8 @@
 */
 import type { Role } from "../src/data/rules.ts";
 import type { CareItem, Draft, ElderId, FamilyWork, LedgerLine, Medicine, ServerState } from "../src/data/types.ts";
-import { DEFAULT_SETTINGS, type Store } from "./db.ts";
+import { cardVersionsFor, DEFAULT_SETTINGS, limitsFor, type Store } from "./db.ts";
+import { elderIds, elderList } from "../src/data/elders.ts";
 import { candidatesFor, listBookings } from "./booking.ts";
 import { allMedia, familyMedia } from "./media.ts";
 import { companionPositions, sharingSince } from "./locations.ts";
@@ -107,10 +108,9 @@ export async function medicinesFor(store: Store, family: string, elder: ElderId)
   );
 }
 
-const perElder = async <T>(make: (elder: ElderId) => Promise<T>) => {
-  const [amma, abba] = await Promise.all([make("amma"), make("abba")]);
-  return { amma, abba };
-};
+/** One value for each of the family's people, by their id. */
+const perElder = async <T>(ids: ElderId[], make: (elder: ElderId) => Promise<T>): Promise<Record<ElderId, T>> =>
+  Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await make(id)] as const)));
 
 /** A companion: the open care items of every family they serve, with each family's limits, so they can work them all from one list. */
 export async function companionWork(store: Store, user: { id: string; role: Role }): Promise<FamilyWork[]> {
@@ -122,8 +122,8 @@ export async function companionWork(store: Store, user: { id: string; role: Role
         familyId: f.id,
         family: f.name,
         area: f.area,
-        elders: { amma: profile.elders.amma.name, abba: profile.elders.abba.name },
-        limits: settings.limits,
+        elders: Object.fromEntries(elderList(profile.elders).map((e) => [e.id, e.name])),
+        limits: limitsFor(elderIds(profile.elders), settings.limits),
         items: items.filter((i) => !["verified", "refused", "cancelled"].includes(i.state)),
       };
     }),
@@ -152,7 +152,9 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
   const office = role === "admin";
   const none = async <T>(value: T) => value;
   const s = family ? await store.settings(family) : DEFAULT_SETTINGS;
-  const version = s.cardVersion as Record<ElderId, number>;
+  // The family's people, in order: one or more.
+  const ids = family ? elderIds((await store.profile(family)).elders) : [];
+  const version = cardVersionsFor(ids, s.cardVersion as Record<ElderId, number>);
   const billing = can("family") || (office && family !== null);
 
   const [
@@ -194,7 +196,7 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
   ] = await Promise.all([
     can("items") ? listItems(store, f) : none([]),
     can("money") ? listLedger(store, f) : none([]),
-    perElder(async (e) =>
+    perElder(ids, async (e) =>
       can("health")
         ? (await store.all<{ text: string }>("SELECT text FROM questions WHERE family_id = ? AND elder = ? ORDER BY id", f, e)).map((q) => q.text)
         : [],
@@ -202,7 +204,7 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
     can("health")
       ? store.all<{ data: string }>("SELECT data FROM drafts WHERE family_id = ? ORDER BY n", f).then((rows) => rows.map((d) => JSON.parse(d.data) as Draft))
       : none([]),
-    perElder((e) => (can("health") ? medicinesFor(store, f, e) : none([]))),
+    perElder(ids, (e) => (can("health") ? medicinesFor(store, f, e) : none([]))),
     can("health")
       ? store
           .all<{ id: number; elder: ElderId; name: string; date: string; has_file: boolean }>(
@@ -211,7 +213,7 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
           )
           .then((rows) => rows.map((d) => ({ id: d.id, elder: d.elder, name: d.name, date: d.date, hasFile: d.has_file })))
       : none([]),
-    perElder(async (e) =>
+    perElder(ids, async (e) =>
       can("card")
         ? (
             await store.all<{ at: string; place: string }>("SELECT at, place FROM card_views WHERE family_id = ? AND elder = ? ORDER BY n DESC LIMIT 50", f, e)
@@ -300,13 +302,13 @@ export async function stateFor(store: Store, user: { id: string; role: Role } | 
     check: s.check as ServerState["check"],
     items,
     ledger,
-    limits: s.limits,
+    limits: limitsFor(ids, s.limits),
     questions,
     drafts,
     medicines,
     documents,
     cardVersion: version,
-    cardTokens: { amma: can("card") ? store.cardToken(f, "amma", version.amma) : "", abba: can("card") ? store.cardToken(f, "abba", version.abba) : "" },
+    cardTokens: Object.fromEntries(ids.map((id) => [id, can("card") ? store.cardToken(f, id, version[id]) : ""])),
     cardViews,
     deadline: s.deadline,
     grace: s.grace,

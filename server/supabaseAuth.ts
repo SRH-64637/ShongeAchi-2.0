@@ -58,7 +58,8 @@ export function supabaseAuth(config: SupabaseConfig, fetcher: typeof fetch = fet
   const fail = (what: string, a: Answer) => {
     // Never the email or token: only what Supabase said went wrong.
     const reason = String(a.data.msg ?? a.data.message ?? a.data.error_description ?? a.data.error ?? a.status);
-    return new Error(`Supabase Auth ${what} failed: ${reason}`);
+    const code = a.data.error_code ?? a.data.code;
+    return new Error(`Supabase Auth ${what} failed: ${reason} (HTTP ${a.status}${code !== undefined ? `, ${String(code)}` : ""})`);
   };
   const emailOf = (a: Answer) => {
     const user = (a.data.user ?? a.data) as { email?: string };

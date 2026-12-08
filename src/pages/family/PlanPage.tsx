@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Button, Dialog, Note, PageHeader, Panel, PanelHeader, Segmented, Status } from "../../components/ui";
-import { DISCOUNT, EXTRAS, PAUSE_FEE, PLANS, SECOND_PARENT, type Plan } from "../../data/plans";
-import { TODAY } from "../../data/seed";
+import { peopleFactor } from "../../data/booking";
+import { DISCOUNT, EXTRAS, PAUSE_FEE, PLANS, type Plan } from "../../data/plans";
+import { ELDERS, TODAY } from "../../data/seed";
 import type { Cycle } from "../../data/types";
 import { daysBetween, usd } from "../../lib/format";
 import { useStore } from "../../state/store";
@@ -9,7 +10,7 @@ import { useStore } from "../../state/store";
 const PERIOD_START = "2026-12-02";
 const RENEWAL = "2027-01-02";
 const cents = (n: number) => Math.round(n * 100) / 100;
-const monthly = (p: Plan) => cents(p.price * (1 + SECOND_PARENT));
+const monthly = (p: Plan) => cents(p.price * peopleFactor(Object.keys(ELDERS).length));
 const MONTHS: Record<Cycle, number> = { monthly: 1, quarterly: 3, yearly: 12 };
 
 export function PlanPage() {
@@ -63,7 +64,15 @@ export function PlanPage() {
                 {plan.visits} visits a month, {plan.hours ? `${plan.hours} flexible hours` : "extra hours as needed"}, companion calls {plan.calls}.
               </p>
               <p className="tnum mt-2 text-sm">
-                {usd(plan.price)} for the first parent, plus 35% for the second: <strong>{usd(monthly(plan))} a month</strong>.
+                {Object.keys(ELDERS).length === 1 ? (
+                  <>
+                    For one person: <strong>{usd(monthly(plan))} a month</strong>.
+                  </>
+                ) : (
+                  <>
+                    {`${usd(plan.price)} for the first person, plus 35% for each more:`} <strong>{usd(monthly(plan))} a month</strong>.
+                  </>
+                )}
               </p>
             </div>
             {state.cancelled ? (

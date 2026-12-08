@@ -4,6 +4,7 @@
   TEST_DATABASE_URL=... npm test runs it against a real Postgres instead. It empties that
   database and fills it with sample data: never point it at one real families use.
 */
+import type { AuditRow } from "../src/data/audit.ts";
 import { PGlite } from "@electric-sql/pglite";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
@@ -304,6 +305,40 @@ test("the audit log cannot be edited", async () => {
   await assert.rejects(store.run("TRUNCATE audit"));
 });
 
+test("the office sees each family's plan, what it used this month, and a plan change waiting for renewal", async () => {
+  assert.equal((await act("nadia", "plan.change", { plan: "khobor" })).status, 200);
+  const rahman = (await state("admin")).allFamilies.find((f) => f.name === "Rahman family")!;
+  assert.equal(rahman.plan, "pashe");
+  assert.equal(rahman.nextPlan, "khobor");
+  assert.equal(rahman.cancelled, false);
+  assert.equal(typeof rahman.usage, "object");
+  for (const used of Object.values(rahman.usage)) assert.ok(used.visits >= 0 && used.hours >= 0);
+  // A visit saved this month counts.
+  const month = Object.keys(rahman.usage).sort().at(-1) ?? "";
+  const before = rahman.usage[month]?.visits ?? 0;
+  assert.equal((await act("rumana", "visit.save", { clientId: "plan-use-1", savedAt: `${month}-04T11:00`, minutes: 60, serious: false, answers: {} })).status, 200);
+  assert.equal((await state("admin")).allFamilies.find((f) => f.name === "Rahman family")!.usage[month].visits, before + 1);
+  assert.deepEqual((await state("nadia")).allFamilies, []);
+});
+
+test("the office reads the audit log by family, with each person's role and routine entries marked", async () => {
+  assert.equal((await call("/audit", "nadia")).status, 403);
+  assert.equal((await call("/audit", "nasrin")).status, 403);
+  assert.equal((await act("nadia", "limits.set", { amma: 2500, abba: 2000 })).status, 200);
+  await fetch(`${base}/auth/demo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user: "tanvir" }) });
+  const answer = await call("/audit", "admin");
+  assert.equal(answer.status, 200);
+  const entries = (answer.body as unknown as { entries: AuditRow[] }).entries;
+  const limits = entries.find((e) => e.what.startsWith("Set spending limits: Amma ৳2,500"))!;
+  assert.equal(limits.family, "Rahman family");
+  assert.equal(limits.actor, "Family owner");
+  assert.equal(limits.essential, true);
+  const signIn = entries.find((e) => e.what === "Signed in")!;
+  assert.equal(signIn.essential, false);
+  assert.equal(signIn.family, null);
+  assert.ok(entries.every((e, i) => i === 0 || entries[i - 1].n > e.n), "newest first");
+});
+
 test("the database is built by numbered migrations, applied once", async () => {
   const { n } = (await store.one<{ n: number }>("SELECT COUNT(*) AS n FROM schema_migrations"))!;
   assert.equal(n, MIGRATIONS.length);
@@ -595,6 +630,7 @@ test("the office can move an interview or decline an applicant, with a reason ke
 /* ---------- Booking care ---------- */
 
 const parent = (name: string, extra: object = {}) => ({
+  relation: "Mother",
   name,
   call: "",
   age: 74,
@@ -611,17 +647,21 @@ const parent = (name: string, extra: object = {}) => ({
   nid: String(1950000000000 + [...name].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 7) % 1_000_000_000),
   ...extra,
 });
-const booking = (email = "selina@example.com", extra: object = {}) => ({
+const mother = (extra: object = {}) => parent("Hasina Kabir", extra);
+const father = (extra: object = {}) =>
+  parent("Mahbub Kabir", { relation: "Father", conditions: ["Past stroke"], mobility: "Walks with a stick or a hand", ...extra });
+/** An ID card photo for the owner and for each person booked. */
+const photosFor = (people: number) => ({ owner: idPhoto, ...Object.fromEntries(Array.from({ length: people }, (_, i) => [`person-${i + 1}`, idPhoto])) });
+const booking = (email = "selina@example.com", extra: { people?: object[] } & Record<string, unknown> = {}) => ({
   plan: "ashroy",
   cycle: "quarterly",
   owner: { name: "Selina Kabir", nid: "1990123456789", email, phone: "+44 7700 900000", city: "London", relation: "Daughter" },
   password: "a-long-booking-password",
-  idPhotos: { owner: idPhoto, amma: idPhoto, abba: idPhoto },
+  idPhotos: photosFor(extra.people?.length ?? 2),
   home: "House 7, Road 11",
   area: "Gulshan",
   landmark: "Behind the mosque",
-  amma: parent("Hasina Kabir"),
-  abba: parent("Mahbub Kabir", { conditions: ["Past stroke"], mobility: "Walks with a stick or a hand" }),
+  people: [mother(), father()],
   visitLength: "half",
   extraHours: 4,
   firstVisit: "2026-12-10",
@@ -639,19 +679,19 @@ async function book(body: object, ip?: string) {
 
 test("a family books care: their account is made and the request waits for the office", async () => {
   assert.equal((await book(booking("a@example.com", { password: "short" }))).status, 400);
-  const advanced = await book(booking("b@example.com", { amma: parent("X", { memory: "Advanced dementia" }) }));
+  const advanced = await book(booking("b@example.com", { people: [parent("X", { memory: "Advanced dementia" }), father()] }));
   assert.equal(advanced.status, 400);
   assert.match(advanced.body.error!, /advanced dementia/);
-  assert.equal((await book(booking("c@example.com", { amma: parent("X", { memory: "Mild dementia (diagnosed)" }) }))).status, 400);
+  assert.equal((await book(booking("c@example.com", { people: [parent("X", { memory: "Mild dementia (diagnosed)" }), father()] }))).status, 400);
   assert.equal((await book(booking("d@example.com", { firstVisit: "2026-12-04" }))).status, 400);
   // Each of the three people has their own national ID number.
-  const same = await book(booking("e@example.com", { abba: parent("Mahbub Kabir", { nid: "1990123456789" }) }));
+  const same = await book(booking("e@example.com", { people: [mother(), father({ nid: "1990123456789" })] }));
   assert.equal(same.status, 400);
   assert.match(same.body.error!, /own national ID/);
 
   // Each of the three needs a photo of their ID card.
-  for (const who of ["owner", "amma", "abba"]) {
-    const photos = { owner: idPhoto, amma: idPhoto, abba: idPhoto, [who]: undefined };
+  for (const who of ["owner", "person-1", "person-2"]) {
+    const photos = { ...photosFor(2), [who]: undefined };
     const lacking = await book(booking("f@example.com", { idPhotos: photos }), "10.0.9.1");
     assert.equal(lacking.status, 400, who);
     assert.match(lacking.body.error!, /photo of .* national ID card/);
@@ -669,13 +709,20 @@ test("a family books care: their account is made and the request waits for the o
   assert.equal(mine.status, "requested");
   // A past stroke means a specialised companion.
   assert.equal(mine.specialised, true);
-  assert.equal(mine.data.amma.call, "Amma");
+  // Nobody is named mother or father by the form: the person booking says who each one is.
+  assert.deepEqual(
+    mine.data.people.map((p) => [p.relation, p.call]),
+    [
+      ["Mother", "Mother"],
+      ["Father", "Father"],
+    ],
+  );
   assert.equal((await book(booking())).status, 409);
   // Only the office and the family's own account see it. The family's copy carries no photos.
   assert.equal((await state("admin")).bookings.length, 1);
   assert.deepEqual(mine.idPhotos, []);
   const kept = (await state("admin")).bookings[0].idPhotos;
-  assert.deepEqual(kept.map((p) => p.who).sort(), ["abba", "amma", "owner"]);
+  assert.deepEqual(kept.map((p) => p.who).sort(), ["owner", "person-1", "person-2"]);
   assert.equal((await fetch(`${base}/id-photo/${kept[0].id}`, { headers: { Cookie: ok.cookie } })).status, 403);
   assert.equal((await fetch(`${base}/id-photo/${kept[0].id}`, { headers: { Cookie: cookies.admin } })).status, 200);
   assert.equal((await state("nadia")).bookings.length, 0);
@@ -704,14 +751,56 @@ test("the office confirms a booking with a companion who has room and the right 
   assert.equal(family.profile?.family.name, "Kabir family");
   assert.equal(family.profile?.people.manager.name, "Shahana Parvin");
   assert.equal(family.profile?.people.backup.name, "Rumana Akter");
-  assert.deepEqual(family.profile?.elders.abba.conditions, ["Past stroke"]);
-  assert.deepEqual(family.profile?.elders.amma.allergies, []);
+  assert.deepEqual(family.profile?.elders.e2.conditions, ["Past stroke"]);
+  assert.deepEqual(family.profile?.elders.e1.allergies, []);
+  assert.equal(family.profile?.elders.e2.relation, "Father");
   assert.equal(family.profile?.visits[0].date, "2026-12-10");
   assert.equal(family.plan, "ashroy");
   assert.equal(family.cycle, "quarterly");
   assert.equal(family.bookings[0].status, "confirmed");
   const shahana = (await state("admin")).carers.find((c) => c.id === "shahana")!;
   assert.equal(shahana.elders, 2);
+});
+
+test("a booking covers one person or several, each named by the family, and the family is made with all of them", async () => {
+  // At least one person; the relation is the family's to give.
+  assert.equal((await book(booking("none@example.com", { people: [] }), "10.0.7.3")).status, 400);
+  const unnamed = await book(booking("unnamed@example.com", { people: [parent("Nur Begum", { relation: "" })] }), "10.0.7.4");
+  assert.equal(unnamed.status, 400);
+  assert.match(unnamed.body.error!, /who person 1 is to you/);
+
+  // One person.
+  cookies.solo = (await book(booking("solo@example.com", { people: [parent("Nur Begum", { relation: "Grandmother", call: "Nani" })] }), "10.0.7.1")).cookie;
+  const solo = (await state("admin")).bookings.find((b) => b.data.owner.email === "solo@example.com")!;
+  assert.deepEqual(solo.idPhotos.map((p) => p.who).sort(), ["owner", "person-1"]);
+  assert.equal((await act("admin", "booking.confirm", { id: solo.id, carer: "shahana", visit: "2026-12-10T10:00" })).status, 200);
+  const one = await state("solo");
+  assert.deepEqual(Object.keys(one.profile!.elders), ["e1"]);
+  assert.equal(one.profile!.elders.e1.relation, "Grandmother");
+  assert.equal(one.profile!.elders.e1.call, "Nani");
+  assert.deepEqual(Object.keys(one.limits), ["e1"]);
+  assert.ok(one.cardTokens.e1);
+  assert.equal((await state("admin")).carers.find((c) => c.id === "shahana")!.elders, 1);
+  // Limits and requests are for the family's own people only.
+  assert.equal((await act("solo", "limits.set", { limits: { e1: 500 } })).status, 200);
+  assert.equal((await state("solo")).limits.e1, 500);
+  const ask = { id: "solo-ask", kind: "errand", title: "New glasses", detail: "", due: "2026-12-12" };
+  assert.equal((await act("solo", "item.ask", { ...ask, elder: "amma" })).status, 400);
+  assert.equal((await act("solo", "item.ask", { ...ask, elder: "e1" })).status, 200);
+
+  // Three people: each is kept, and a companion's places are counted in people.
+  const aunt = parent("Rokeya Kabir", { relation: "Aunt" });
+  cookies.three = (await book(booking("three@example.com", { people: [mother(), father({ conditions: ["Diabetes"], mobility: "Walks without help" }), aunt] }), "10.0.7.2"))
+    .cookie;
+  const three = (await state("admin")).bookings.find((b) => b.data.owner.email === "three@example.com")!;
+  const before = (await state("admin")).carers.find((c) => c.id === "rumana")!.elders;
+  assert.equal((await act("admin", "booking.confirm", { id: three.id, carer: "rumana", visit: "2026-12-10T10:00" })).status, 200);
+  const all = await state("three");
+  assert.deepEqual(
+    Object.values(all.profile!.elders).map((e) => e.relation),
+    ["Mother", "Father", "Aunt"],
+  );
+  assert.equal((await state("admin")).carers.find((c) => c.id === "rumana")!.elders, before + 3);
 });
 
 test("an approved family chooses a companion near them; full ones are hidden; the office then sets the schedule", async () => {
@@ -763,9 +852,9 @@ test("a family's choice holds the companion's last free place until the office d
     await store.createFamily(`held-${n}`, (await store.profile("rahman")) as never);
     await store.assignCarer(`held-${n}`, "rumana", true, "2026-12-01");
   }
-  const plain = { abba: parent("Mahbub Kabir") };
-  cookies.first = (await book(booking("first@example.com", plain), "10.0.0.1")).cookie;
-  cookies.second = (await book(booking("second@example.com", { ...plain, amma: parent("Rina Hasan") }), "10.0.0.2")).cookie;
+  const plain = father({ conditions: ["Diabetes"], mobility: "Walks without help" });
+  cookies.first = (await book(booking("first@example.com", { people: [mother(), plain] }), "10.0.0.1")).cookie;
+  cookies.second = (await book(booking("second@example.com", { people: [parent("Rina Hasan"), plain] }), "10.0.0.2")).cookie;
   for (const who of ["first", "second"]) {
     const id = (await state(who)).bookings[0].id;
     assert.equal((await act("admin", "booking.approve", { id })).status, 200);
@@ -1072,6 +1161,43 @@ function standInSupabase() {
   };
   return { service, users, sent };
 }
+
+test("outside production, accounts at addresses that can't receive mail get no email: no code to type, and codes and links shown", async () => {
+  const supa = standInSupabase();
+  const api = createApi({ store, reader: { key: "", model: "" }, demo: false, auth: supa.service, testInboxes: true });
+  const server2 = createServer((req, res) => api(req, res, () => res.writeHead(404).end()));
+  await new Promise<void>((done) => server2.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(server2.address() as AddressInfo).port}/api`;
+  const post = async (path: string, body: object) => {
+    const res = await fetch(`${url}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, data: (await res.json()) as { user?: { name: string }; second?: boolean; demoCode?: string; demoLink?: string } };
+  };
+  const nadia = (await store.one<{ password_hash: string | null; auth_id: string | null }>("SELECT password_hash, auth_id FROM users WHERE id = 'nadia'"))!;
+  try {
+    await store.run(
+      `INSERT INTO users (id, name, contact, role, title) VALUES
+       ('u-seed', 'Seed Admin', 'admin1@shongeachi.test', 'admin', 'Administrator'),
+       ('u-inbox', 'Real Owner', 'owner@shongeachi.com', 'owner', 'Daughter')`,
+    );
+    // An owner at example.com goes straight in with the password: no code is emailed.
+    assert.equal((await post("/auth/password", { contact: "nadia@example.com", password: SAMPLE_PASSWORD })).data.user?.name, "Nadia Rahman");
+    // "Email me a code" and "a link" for a .test address: shown, never sent, and the code works.
+    const code = await post("/auth/code", { contact: "admin1@shongeachi.test" });
+    assert.ok(code.data.demoCode);
+    assert.equal((await post("/auth/verify", { contact: "admin1@shongeachi.test", code: code.data.demoCode! })).data.user?.name, "Seed Admin");
+    assert.ok((await post("/auth/link", { contact: "admin1@shongeachi.test" })).data.demoLink);
+    assert.deepEqual(supa.sent, []);
+    // A real address is still emailed, and nothing is shown.
+    assert.equal((await post("/auth/code", { contact: "owner@shongeachi.com" })).data.demoCode, undefined);
+    assert.deepEqual(supa.sent, ["owner@shongeachi.com"]);
+  } finally {
+    server2.close();
+    await store.run("UPDATE users SET password_hash = ?, auth_id = ? WHERE id = 'nadia'", nadia.password_hash, nadia.auth_id);
+    await store.run("DELETE FROM sessions WHERE user_id IN ('u-seed', 'u-inbox')");
+    await store.run("DELETE FROM login_codes WHERE user_id IN ('u-seed', 'u-inbox')");
+    await store.run("DELETE FROM users WHERE id IN ('u-seed', 'u-inbox')");
+  }
+});
 
 test("with Supabase Auth: passwords move over on first use, and codes and links come from Supabase", async () => {
   const supa = standInSupabase();

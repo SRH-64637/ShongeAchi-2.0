@@ -7,7 +7,7 @@ import { api, useStore } from "../../state/store";
 
 const CONSENTS = [
   { purpose: "Visits and care", granted: true, how: "Voice recording, 2 Oct" },
-  { purpose: "Morning call", granted: true, how: "Voice recording, 2 Oct. Amma only" },
+  { purpose: "Morning call", granted: true, how: "Voice recording, 2 Oct." },
   { purpose: "Health record", granted: true, how: "Voice recording, 2 Oct" },
   { purpose: "Sharing with you", granted: true, how: "Voice recording, 2 Oct, except money worries" },
   { purpose: "Emergency page", granted: true, how: "Signed and witnessed, 28 Nov" },
@@ -135,7 +135,7 @@ export function Settings() {
         </Panel>
 
         <Panel>
-          <PanelHeader title="What Amma has agreed to" />
+          <PanelHeader title="What they have agreed to" />
           <ul className="divide-y divide-line border-t border-line">
             {CONSENTS.map((c) => (
               <li key={c.purpose} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
@@ -150,7 +150,7 @@ export function Settings() {
           <div className="space-y-3 border-t border-line px-4 py-4 sm:px-6">
             <p className="flex items-start gap-2 text-sm">
               <EyeOff aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>Amma keeps money worries private. You will see that something was withheld, not what it was.</span>
+              <span>Money worries are kept private. You will see that something was withheld, not what it was.</span>
             </p>
             <Note>Only your parent can change these, by telling the care manager or the desk. No screen needed, and anything withdrawn stops at once.</Note>
           </div>
