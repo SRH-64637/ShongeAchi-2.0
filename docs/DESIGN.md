@@ -507,16 +507,18 @@ Each link below is exercised by a server test in [`api.test.ts`](../server/tests
 
 ## 14. Before this could be real
 
-- **Families are added, not yet edited.** The office adds a family with its parents and owner, and links care managers to it (one care manager can serve many families; each family has one main and any number of backups). There is no screen yet to change a family's parents, contacts, visits or emergency plan afterwards. Staff work with one family at a time. No calls, SMS or payments happen; sign-in codes go by email.
+The current list of what is left is [CHECKLIST.md](CHECKLIST.md). These are the notes on the design behind it.
+
+- **Families are only partly editable.** The office adds a family with its parents and owner, and links care managers to it (one care manager can serve many families; each family has one main and any number of backups). The owner can change phone numbers, contacts and how each parent is; there is no screen yet to change the address, hospital, emergency plan or visits afterwards. Staff work with one family at a time. No calls, SMS or payments happen; sign-in codes go by email.
 - **Short courses never end.** A 7-day medicine stays on the list after confirmation until someone removes it, and there is no screen to remove it.
 - **Reading was tried on two typed sample pages only.** Real handwriting, Bangla, creased or dim photos and PDFs have not been tried.
 - **Demo mode is on by default locally**, so anyone using this computer can sign in as anyone. It is off in production unless `DEMO_MODE=1`.
 - **The sample family travels with the page.** The Rahman family's details are still bundled in the file as the starting state before sign-in; after sign-in every screen uses the open family's profile from the server (`applyProfile` in `data/seed.ts`). Remove the bundled sample before real use.
 - **The QR code points to `shongeachi.example`**, a placeholder. Use "Open the emergency page" to view it.
-- **Slow connections.** The single file is about 1.2 MB (about 0.64 MB compressed), most of it fonts. It would **not** meet NFR-01 (5 seconds at 400 kbps). A real build should serve files separately, split the code and subset the fonts.
+- **Slow connections.** The single file is about 1.7 MB (about 0.8 MB compressed), most of it fonts. It would **not** meet NFR-01 (5 seconds at 400 kbps). A real build should serve files separately, split the code and subset the fonts.
 - **Offline is simulated** by the Online/Offline button. There is no service worker or encrypted local storage. Only visit records and expenses queue.
 - **Bangla needs review by a native speaker.** It was written by software. Rarely seen messages may still appear in English.
-- **No audio or visit photos.** The voice note player is silent; visit images are drawings.
+- **No visit photos.** Visit images are drawings. Recorded voice notes play; the ones in the sample visit reports are silent.
 - **Prices are provisional**, as in the source documents. The exchange rate (৳125 to US$1) is fixed.
 - **The "good time to call" is fixed** at 6 to 8 pm Dhaka time.
 - **The marble was not seen at full frame rate.** The test browser allowed one frame a second, so smoothness, battery use and low-end phones still need checking.
@@ -562,7 +564,7 @@ Noticed and left as it is:
 - Phone call buttons only show a message; nothing is dialled.
 - The map uses OpenStreetMap's own tile servers, which are for light use. A live service with many office users should use a paid tile provider.
 - A phone sends its position only while the app is open; browsers stop it in the background. A native app would be needed for sharing with the screen off.
-- A booking is for two parents in the same home. A family caring for one parent, or parents in two homes, books through the desk for now.
+- A booking is for one or more people in the same home. A family with parents in two homes books through the desk for now.
 
 ### Phone numbers
 

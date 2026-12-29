@@ -20,6 +20,7 @@ The sample family, staff and records are invented. They appear only in demo mode
 | [docs/DESIGN.md](docs/DESIGN.md) | Why it looks and behaves as it does, screen by screen, with the requirements it meets |
 | [docs/ACCEPTANCE_CRITERIA.md](docs/ACCEPTANCE_CRITERIA.md) | What worked before the reorganisation, what must work after it, and the results |
 | [docs/AUDIT.md](docs/AUDIT.md) | Every change made in the reorganisation, and problems found but left alone |
+| [docs/CHECKLIST.md](docs/CHECKLIST.md) | **What is done and what is left**, in order of importance |
 
 ## Run it
 
@@ -204,7 +205,7 @@ To put the sample data back after trying things, use **Demo** → **Reset demo**
 - In demo mode all people and records are invented. The app takes no payments.
 - "User" and "companion" are names used for testing. In the app they are the *owner* (family) and *carer* (care manager) roles. There are seven roles in all.
 - In demo mode the date is fixed at 4 December 2026, so the sample data always looks the same. Otherwise the app uses the real Dhaka date and time.
-- The care manager app is built around one sample care manager. Any carer account, including the test companion, sees Rumana's visits, and some history still names her.
+- Each care manager sees the families they are linked to, but some messages still name Rumana, the sample care manager, whoever the family's own is.
 - Reading prescription and receipt photos needs your own Gemini API key in `.env.local`. Without it, that one feature is switched off.
 - Staff accounts are signed out after 30 minutes idle.
 
@@ -216,11 +217,12 @@ The requirement documents it refers to (such as `shongeachi-srs.md`) are not par
 
 ## What is still missing before real families use it
 
-The backend (database, sign in, rules, audit log, deployment) is ready. The app itself is not yet ready for real families:
+The backend (database, sign in, rules, audit log, deployment) is ready. The app itself is not yet ready for real families. The full list, in order of importance, is in [docs/CHECKLIST.md](docs/CHECKLIST.md). The main points:
 
-- **Family details are edited only at the start.** A family's parents, contacts and emergency plan are entered when the family is added; there is no screen yet to change them later, to schedule visits or to set the morning-call record. The care manager confirms the facts at the first visit, but the app has no screen to save them.
+- **Some information is invented, even with demo mode off:** morning calls, consents and invoices that never happened, and an emergency card whose QR code opens a placeholder address.
+
+- **Some family details are set only at the start.** The owner can change phone numbers, contacts and how each parent is. There is no screen yet to change the address, hospital or emergency plan, to schedule visits after the first, or to record a morning call. The care manager confirms the facts at the first visit, but the app has no screen to save them.
 - **Staff see one family at a time.** The desk's alert queue and the care lead's medicine drafts are for the family chosen at the top of the screen, not all families together.
-- **Parents are always "Amma" and "Abba"** in the screens, whatever the family calls them.
 - **No calls, SMS, WhatsApp or payments.** Sign-in links and codes go by email only, so accounts need an email address. The morning call, alerts and payments are shown but not connected to any service.
 - **Backups:** Supabase takes daily backups on paid plans; the free plan has none, so export the database yourself (`pg_dump`) if the data matters. Uploaded documents are stored in the database.
 - The Bangla text has not been reviewed by a native speaker.

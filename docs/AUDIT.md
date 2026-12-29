@@ -29,8 +29,8 @@ Code was moved as it was, not rewritten. The parts written new are the request h
 | `.env.example` | Added settings the code already used but the file did not list: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `ALLOW_TEST_ACCOUNTS`, `ALLOW_TEST_ADMIN` |
 | `package.json` | Added `typecheck`, `check` and `seed:local-users`. `test` now finds every test file by itself. No dependency was added, removed or updated |
 | `.gitattributes` | New: the same line endings on Windows and Linux |
-| `README.md` | Links to these documents; two mistakes corrected (it said no `.env` file was needed, though `DATABASE_URL` is) |
-| `docs/` | New: the guide, the criteria and this audit. The design document moved here from `FRONTEND_DESIGN.md` |
+| `README.md` | Links to these documents; mistakes and out-of-date statements corrected, such as saying no `.env` file was needed |
+| `docs/` | New: the guide, the criteria, the checklist and this audit. The design document moved here from `FRONTEND_DESIGN.md`, with out-of-date statements corrected |
 
 `npm start`, the Dockerfile, `render.yaml` and the database tables are unchanged, so a deployment needs no new steps.
 
@@ -103,6 +103,8 @@ The command `node server/seedLocalUsers.ts` is now `npm run seed:local-users`.
 `src/pages/public/Book.tsx` stayed, with parts moved to `BookPlanCards.tsx`, `BookPersonFields.tsx` and `bookingPerson.ts` beside it.
 
 ## 4. Found but not changed
+
+These are about the code. What is missing from the app itself, invented information shown to real families included, is in [CHECKLIST.md](CHECKLIST.md#2-before-any-real-family-uses-it).
 
 These would change how the app behaves, or are separate work, so they were left for the team to decide.
 

@@ -269,4 +269,4 @@ The database, in `server/database/`:
 | "Too many tries" | Sign-in is limited per minute. Wait a minute |
 | The date is always 4 December 2026 | Demo mode fixes the day so the sample data makes sense |
 
-For deployment, see [README.md](../README.md#deploy-it).
+For deployment, see [README.md](../README.md#deploy-it). For what is done and what is left, see [CHECKLIST.md](CHECKLIST.md).
