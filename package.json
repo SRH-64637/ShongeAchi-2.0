@@ -8,12 +8,15 @@
     "dev:phone": "vite --host",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.ts",
-    "seed": "node server/seed.ts --sample",
+    "seed": "node server/cli/seed.ts --sample",
+    "seed:local-users": "node server/cli/seedLocalUsers.ts",
     "setup": "npm install && npm run build && npm run seed",
-    "test": "node --test server/api.test.ts server/mail.test.ts server/config.test.ts",
+    "test": "node --test \"server/tests/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run build && npm test",
     "preview": "vite preview",
-    "migrate": "node server/seed.ts",
-    "user": "node server/users.ts"
+    "migrate": "node server/cli/seed.ts",
+    "user": "node server/cli/users.ts"
   },
   "dependencies": {
     "@fontsource-variable/anek-bangla": "^5.3.0",

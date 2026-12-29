@@ -7,9 +7,9 @@
 import { Pencil } from "lucide-react";
 import { Fragment, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { CompanionTags } from "../../components/CompanionAdmin";
-import { List, Pairs, ParentDetails } from "../../components/FamilyDetails";
-import { Choice, FormError, LongText, Section, Text, Tick, Ticks } from "../../components/forms";
+import { CompanionTags } from "../../components/office/CompanionAdmin";
+import { List, Pairs, ParentDetails } from "../../components/care/FamilyDetails";
+import { Choice, FormError, LongText, Section, Text, Tick, Ticks } from "../../components/ui/forms";
 import { Avatar, Button, Note, PageHeader, Panel, PanelHeader, Status } from "../../components/ui";
 import { ASSISTANCE, MEMORY, MOBILITY, peopleFactor } from "../../data/booking";
 import { elderIds, elderList, relationOf } from "../../data/elders";
@@ -17,7 +17,7 @@ import { DISCOUNT, PLAN_ROWS, PLANS } from "../../data/plans";
 import type { ElderId, FamilyProfile, Staff } from "../../data/types";
 import { usd } from "../../lib/format";
 import { useStore } from "../../state/store";
-import { Contact, Tel, WithTel } from "../../components/Tel";
+import { Contact, Tel, WithTel } from "../../components/ui/Tel";
 
 const NOT_SET = { value: "", label: "Not set" };
 const CYCLES = { monthly: "Every month", quarterly: "Every 3 months, 3% off", yearly: "Every year, 5% off" };

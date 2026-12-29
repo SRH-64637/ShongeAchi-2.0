@@ -1,10 +1,10 @@
 /* Header shared by the desk console and the office screens. */
 import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { DemoPanel } from "../components/DemoPanel";
-import { FamilySwitcher } from "../components/FamilySwitcher";
-import { Logo } from "../components/Logo";
-import { SignOutButton } from "../components/SignOutButton";
+import { DemoPanel } from "../components/account/DemoPanel";
+import { FamilySwitcher } from "../components/account/FamilySwitcher";
+import { Logo } from "../components/ui/Logo";
+import { SignOutButton } from "../components/account/SignOutButton";
 import { cx } from "../components/ui";
 import { LangToggle } from "../i18n/LangToggle";
 

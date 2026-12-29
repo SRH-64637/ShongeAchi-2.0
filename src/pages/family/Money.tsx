@@ -1,6 +1,7 @@
+/* Money: what waits for approval, the monthly statement, receipts and spending limits. */
 import { Printer, ReceiptText } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ItemRow, ReceiptSlip } from "../../components/care";
+import { ItemRow, ReceiptSlip } from "../../components/care/CareItem";
 import { Button, Dialog, Field, inputClass, PageHeader, Panel, PanelHeader } from "../../components/ui";
 import { peopleFactor } from "../../data/booking";
 import { elderList } from "../../data/elders";

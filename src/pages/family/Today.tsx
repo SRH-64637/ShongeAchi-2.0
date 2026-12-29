@@ -1,6 +1,7 @@
+/* The family's first page: the morning call, what needs you, the day line and the next visit. */
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { DayLine, type DayEvent } from "../../components/DayLine";
+import { DayLine, type DayEvent } from "../../components/care/DayLine";
 import { Avatar, ButtonLink, PageHeader, Panel, PanelHeader, ToneDot, type Tone } from "../../components/ui";
 import { PLANS } from "../../data/plans";
 import { elderList, joinNames } from "../../data/elders";

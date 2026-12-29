@@ -11,7 +11,7 @@ import type { Contact, Elder, ElderId, FamilyProfile, Medicine } from "../../dat
 import { translate } from "../../i18n/translate";
 import { dayMonth } from "../../lib/format";
 import { api, useStore } from "../../state/store";
-import { CallLink } from "../../components/Tel";
+import { CallLink } from "../../components/ui/Tel";
 
 /** What the server gives for a card code. A current code gets that parent's emergency facts. */
 interface Card {

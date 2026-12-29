@@ -1,7 +1,8 @@
+/* Health record: allergies, medicines, questions and documents, and the printable summary for a doctor. */
 import { FileText, Printer, ScanLine, TriangleAlert, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { PrescriptionReader } from "../../components/PrescriptionReader";
+import { PrescriptionReader } from "../../components/care/PrescriptionReader";
 import { Button, ButtonLink, inputClass, Note, PageHeader, Panel, PanelHeader, Segmented, Status } from "../../components/ui";
 import { ELDERS, PEOPLE, TODAY } from "../../data/seed";
 import { prepareFile } from "../../lib/readDocument";

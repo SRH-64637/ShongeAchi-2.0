@@ -1,8 +1,8 @@
 /* Every screen and its address. The router uses the URL hash so the built file works without a server. */
 import { useEffect, useRef, useState } from "react";
 import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router";
-import { MarbleBackground } from "./components/MarbleBackground";
-import { SignInGate } from "./components/SignInGate";
+import { MarbleBackground } from "./components/ui/MarbleBackground";
+import { SignInGate } from "./components/account/SignInGate";
 import { FAMILY_ROLES } from "./data/rules";
 import { setLangValue, type Lang } from "./i18n/lang";
 import { LangContext } from "./i18n/LangToggle";
@@ -27,8 +27,13 @@ import { Apply } from "./pages/public/Apply";
 import { Landing } from "./pages/public/Landing";
 import { SignIn, SignInLink } from "./pages/public/SignIn";
 import { FamilyAccount, StaffAccount } from "./pages/shared/Account";
-import { CareProfile } from "./pages/staff/CareProfile";
-import { CareExpense, CareItems, CareLayout, CareSync, CareToday, CareVisit } from "./pages/staff/CareApp";
+import { CareProfile } from "./pages/carer/CareProfile";
+import { CareExpense } from "./pages/carer/CareExpense";
+import { CareItems } from "./pages/carer/CareItems";
+import { CareLayout } from "./pages/carer/CareLayout";
+import { CareSync } from "./pages/carer/CareSync";
+import { CareToday } from "./pages/carer/CareToday";
+import { CareVisit } from "./pages/carer/CareVisit";
 import { Desk } from "./pages/staff/Desk";
 import { Office } from "./pages/staff/Office";
 import { StoreProvider } from "./state/store";

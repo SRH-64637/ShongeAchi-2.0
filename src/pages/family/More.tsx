@@ -1,3 +1,4 @@
+/* The phone's menu for the pages that are not in the tab bar. */
 import { ChevronRight, KeyRound, LifeBuoy, LogOut } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";

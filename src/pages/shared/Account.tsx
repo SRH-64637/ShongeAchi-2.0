@@ -1,5 +1,5 @@
 /* "Your account" for family members and for desk, care lead and office staff. Care managers have theirs on their profile. */
-import { AccountPanel } from "../../components/AccountPanel";
+import { AccountPanel } from "../../components/account/AccountPanel";
 import { PageHeader } from "../../components/ui";
 import { StaffShell } from "../../layouts/StaffShell";
 import { useStore } from "../../state/store";

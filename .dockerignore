@@ -4,6 +4,7 @@ dist
 .env.*
 !.env.example
 server/data
+LOCAL_USERS.md
 .extract.mjs
 
 env.local

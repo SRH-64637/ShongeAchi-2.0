@@ -1,221 +1,30 @@
 /*
   Book care in four steps: the plan, you, the people we will look after (one or more), and the service.
   Sending it makes your account and a booking; the office then chooses your care manager and
-  confirms the first visit (server/booking.ts). Your family's page opens once it is confirmed.
+  confirms the first visit (server/services/booking.ts). Your family's page opens once it is confirmed.
 */
-import { Check, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { Choice, FormError, LongText, Section, Text, Tick, Ticks } from "../../components/forms";
-import { Button, ButtonLink, cx, Panel, Segmented } from "../../components/ui";
-import {
-  ASSISTANCE,
-  COMPANION_GENDER,
-  CONDITIONS,
-  JOINING_FEE,
-  MAX_PEOPLE,
-  MEMORY,
-  MOBILITY,
-  monthlyFee,
-  personPhotoKey,
-  PHONE_USE,
-  RELATIONS,
-  specialistReason,
-  TIMES_OF_DAY,
-  VISIT_LENGTHS,
-  type ParentDetails,
-  validNid,
-} from "../../data/booking";
+import { Choice, FormError, LongText, Section, Text, Tick } from "../../components/ui/forms";
+import { Button, ButtonLink, cx, Panel } from "../../components/ui";
+import { COMPANION_GENDER, JOINING_FEE, MAX_PEOPLE, monthlyFee, personPhotoKey, RELATIONS, TIMES_OF_DAY, VISIT_LENGTHS, validNid } from "../../data/booking";
 import { AREAS } from "../../data/companions";
 import { joinNames } from "../../data/elders";
-import { EXTRAS, PLAN_ROWS, PLANS } from "../../data/plans";
+import { PLANS } from "../../data/plans";
 import type { Cycle, PlanId } from "../../data/types";
 import { CITIES, usd } from "../../lib/format";
-import { IdPhotoField, type PhotoFile } from "../../components/IdPhotoField";
+import { IdPhotoField, type PhotoFile } from "../../components/ui/IdPhotoField";
 import { useStore } from "../../state/store";
+import { BookPersonFields } from "./BookPersonFields";
+import { blankParent } from "./bookingPerson";
+import type { ParentForm } from "./bookingPerson";
+import { BookPlanCards } from "./BookPlanCards";
 
 const STEPS = ["Plan", "You", "Who we care for", "The service"] as const;
 
-let lastKey = 0;
-/** One person to look after, as the form keeps them. `key` keeps each one's fields in place when one is removed. */
-const blankParent = (): Omit<ParentDetails, "age" | "techLevel"> & { age: string; techLevel: string; key: number; photo: PhotoFile | null } => ({
-  key: ++lastKey,
-  photo: null,
-  relation: "",
-  name: "",
-  nid: "",
-  call: "",
-  age: "",
-  phone: "",
-  conditions: [],
-  otherConditions: "",
-  allergies: "",
-  mobility: MOBILITY[0],
-  memory: MEMORY[0],
-  assistance: ["Company and regular check-ins"],
-  careNeeds: "",
-  techLevel: "2",
-});
-type ParentForm = ReturnType<typeof blankParent>;
-
 /** Tomorrow in Dhaka, for the earliest first visit. */
 const tomorrow = (nowStamp: string) => new Date(Date.parse(`${nowStamp.slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-
-function PlanCards({ plan, cycle, onPlan, onCycle }: { plan: PlanId; cycle: Cycle; onPlan: (p: PlanId) => void; onCycle: (c: Cycle) => void }) {
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="max-w-[60ch] text-sm text-mauve">
-          Prices are a month for one person. Each more person in the same home adds 35% of that. They are provisional while we test the service.
-        </p>
-        <Segmented
-          label="How often you pay"
-          value={cycle}
-          onChange={onCycle}
-          options={[
-            { value: "monthly", label: "Monthly" },
-            { value: "quarterly", label: "Quarterly, 3% off" },
-            { value: "yearly", label: "Yearly, 5% off" },
-          ]}
-        />
-      </div>
-      <fieldset>
-        <legend className="sr-only">Choose a plan</legend>
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          {PLANS.map((p) => (
-            <label
-              key={p.id}
-              className={cx(
-                "flex cursor-pointer flex-col rounded-panel border-2 bg-white p-4 has-focus-visible:outline-3 has-focus-visible:outline-plum",
-                plan === p.id ? "border-plum" : "border-line hover:border-line-strong",
-              )}
-            >
-              <input type="radio" name="plan" aria-label={p.name} className="sr-only" checked={plan === p.id} onChange={() => onPlan(p.id)} />
-              <span className="flex items-start justify-between gap-2">
-                <span>
-                  <span className="display block text-2xl">
-                    {p.name}{" "}
-                    <span lang="bn" className="text-base text-mauve">
-                      {p.bangla}
-                    </span>
-                  </span>
-                  <span className="block text-xs text-mauve">"{p.meaning}"</span>
-                </span>
-                <span
-                  className={cx(
-                    "grid size-6 shrink-0 place-items-center rounded-full border-2",
-                    plan === p.id ? "border-plum bg-plum text-cream" : "border-line-strong",
-                  )}
-                >
-                  {plan === p.id && <Check aria-hidden className="size-4" />}
-                </span>
-              </span>
-              <span className="tnum display mt-2 block text-3xl">
-                {usd(monthlyFee(p.id, cycle, 1))} <span className="text-sm font-normal">a month</span>
-              </span>
-              <span className="mt-1 block text-sm font-semibold">{p.forWhom}</span>
-              <span className="mt-2 block text-sm">{p.summary}</span>
-              {p.adds && <span className="mt-2 block rounded-control bg-plum-tint px-2 py-1.5 text-xs">{p.adds}</span>}
-              <dl className="mt-3 divide-y divide-line border-t border-line text-sm">
-                {PLAN_ROWS.map((row) => (
-                  <div key={row.label} className="flex justify-between gap-3 py-1.5">
-                    <dt className="text-mauve">{row.label}</dt>
-                    <dd className="text-right font-semibold">{row.get(p)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <details className="rounded-control border border-line bg-white p-3 text-sm">
-        <summary className="cursor-pointer font-semibold">One-time and extra charges</summary>
-        <dl className="mt-2">
-          {EXTRAS.map((x) => (
-            <div key={x.item} className="flex justify-between gap-4 border-t border-line py-2">
-              <dt>
-                <span className="block font-semibold">{x.item}</span>
-                <span className="block text-mauve">{x.includes}</span>
-              </dt>
-              <dd className="tnum shrink-0 font-bold">{x.price}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </div>
-  );
-}
-
-function ParentFields({
-  number,
-  value,
-  onChange,
-  onRemove,
-}: {
-  number: number;
-  value: ParentForm;
-  onChange: (p: ParentForm) => void;
-  /** Absent for the only person: a booking needs at least one. */
-  onRemove?: () => void;
-}) {
-  const put =
-    <K extends keyof ParentForm>(key: K) =>
-    (v: ParentForm[K]) =>
-      onChange({ ...value, [key]: v });
-  const reason = specialistReason(value);
-  return (
-    <Section title={value.relation.trim() ? `Person ${number}: ${value.relation.trim()}` : `Person ${number}`}>
-      <Text
-        label="Who they are to you"
-        value={value.relation}
-        onChange={put("relation")}
-        hint="In your own words: Mother, Father, Grandmother, Mother-in-law."
-      />
-      <Text label="Full name" value={value.name} onChange={put("name")} />
-      <Text label="What you call them" value={value.call} onChange={put("call")} hint="Such as Amma, Abba, Nani or Dadu. Your care manager will use it." />
-      <Text label="National ID number" inputMode="numeric" value={value.nid ?? ""} onChange={put("nid")} hint="10, 13 or 17 digits, as on their NID card." />
-      <IdPhotoField label="Photo of their national ID card" value={value.photo} onChange={put("photo")} />
-      <Text label="Age" type="number" inputMode="numeric" min="50" max="120" value={value.age} onChange={put("age")} />
-      <Text label="Their phone number" type="tel" value={value.phone} onChange={put("phone")} hint="For the morning call and for us to reach them." />
-      <Ticks label="Health conditions" options={CONDITIONS} value={value.conditions} onChange={put("conditions")} />
-      <Text label="Other conditions (optional)" value={value.otherConditions} onChange={put("otherConditions")} wide hint="Separate them with commas." />
-      <Text label="Allergies" value={value.allergies} onChange={put("allergies")} hint="Medicines or foods. Write None if there are none." />
-      <Choice label="Getting about" value={value.mobility} onChange={put("mobility")} options={MOBILITY} />
-      <Choice label="Memory" value={value.memory} onChange={put("memory")} options={MEMORY} />
-      <Choice
-        label="What they can do with a phone"
-        value={value.techLevel}
-        onChange={put("techLevel")}
-        options={PHONE_USE.map((p) => ({ value: String(p.level), label: p.label }))}
-        hint="So we know how to check on them each morning."
-      />
-      {value.memory === "Advanced dementia" && (
-        <p role="alert" className="rounded-control bg-rose/10 px-3 py-2 text-sm font-semibold text-rose sm:col-span-2">
-          We can't yet look after a parent with advanced dementia safely. Call the desk and we will help you find who can.
-        </p>
-      )}
-      {reason && value.memory !== "Advanced dementia" && (
-        <p className="rounded-control bg-amber-tint px-3 py-2 text-sm sm:col-span-2">
-          {`${reason}: we will choose a specialised companion, trained for this.`}
-        </p>
-      )}
-      <Ticks label="Help they need" options={ASSISTANCE} value={value.assistance} onChange={put("assistance")} />
-      <LongText
-        label="Special care or support"
-        value={value.careNeeds}
-        onChange={put("careNeeds")}
-        hint="Anything that helps us care for them well: diet, routines, what upsets them, who they trust."
-      />
-      {onRemove && (
-        <div className="sm:col-span-2">
-          <Button variant="quiet" onClick={onRemove}>
-            Remove this person
-          </Button>
-        </div>
-      )}
-    </Section>
-  );
-}
 
 export function Book() {
   const [params] = useSearchParams();
@@ -367,7 +176,7 @@ export function Book() {
       </ol>
 
       <form onSubmit={(e) => void submit(e)} noValidate>
-        {step === 0 && <PlanCards plan={plan} cycle={cycle} onPlan={setPlan} onCycle={setCycle} />}
+        {step === 0 && <BookPlanCards plan={plan} cycle={cycle} onPlan={setPlan} onCycle={setCycle} />}
 
         {step === 1 && (
           <Panel as="div" className="p-4 sm:p-6">
@@ -430,7 +239,7 @@ export function Book() {
               <p className="text-sm text-mauve">Start with one person. Add everyone else who lives in this home and needs our care.</p>
             </div>
             {people.map((p, i) => (
-              <ParentFields
+              <BookPersonFields
                 key={p.key}
                 number={i + 1}
                 value={p}

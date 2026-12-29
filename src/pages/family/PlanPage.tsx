@@ -1,3 +1,4 @@
+/* Plan and billing: how often you pay, changing, pausing or cancelling the plan, and invoices. */
 import { useState } from "react";
 import { Button, Dialog, Note, PageHeader, Panel, PanelHeader, Segmented, Status } from "../../components/ui";
 import { peopleFactor } from "../../data/booking";

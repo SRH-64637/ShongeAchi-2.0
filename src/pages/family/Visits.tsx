@@ -1,12 +1,13 @@
+/* Visits: upcoming ones and reports, and one report with its checklist and voice note. */
 import { ChevronRight } from "lucide-react";
 import { Link, useParams } from "react-router";
-import { ItemRow, PillBox, VoiceNote } from "../../components/care";
+import { ItemRow, PillBox, VoiceNote } from "../../components/care/CareItem";
 import { Avatar, buttonClass, Note, PageHeader, Panel, PanelHeader, Status, type Tone } from "../../components/ui";
 import { PEOPLE, TODAY, VISITS } from "../../data/seed";
 import type { Rating, Visit } from "../../data/types";
 import { dayLong, dhakaStamp, stamp, time } from "../../lib/format";
 import { useStore } from "../../state/store";
-import { whatsAppHref } from "../../components/Tel";
+import { whatsAppHref } from "../../components/ui/Tel";
 
 const RATING: Record<Rating, { tone: Tone; label: string }> = {
   fine: { tone: "ok", label: "Fine" },

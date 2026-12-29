@@ -4,17 +4,17 @@
 */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { AuditLog } from "../../components/AuditLog";
-import { Bookings } from "../../components/BookingAdmin";
-import { Applications, CompanionList } from "../../components/CompanionAdmin";
-import { CompanionMap } from "../../components/CompanionMap";
-import { PhoneRequests } from "../../components/CompanionRecord";
-import { ReportsToCheck } from "../../components/ReportCheck";
-import { Records } from "../../components/RecordsAdmin";
-import { DraftCheck } from "../../components/DraftCheck";
-import { emergencyDue, FamilyAccounts } from "../../components/FamilyAccounts";
-import { PlanUsage } from "../../components/PlanUsage";
-import { DEMO_PEOPLE } from "../../components/SignInGate";
+import { AuditLog } from "../../components/office/AuditLog";
+import { Bookings } from "../../components/office/BookingAdmin";
+import { Applications, CompanionList } from "../../components/office/CompanionAdmin";
+import { CompanionMap } from "../../components/office/CompanionMap";
+import { PhoneRequests } from "../../components/office/CompanionRecord";
+import { ReportsToCheck } from "../../components/office/ReportCheck";
+import { Records } from "../../components/office/RecordsAdmin";
+import { DraftCheck } from "../../components/office/DraftCheck";
+import { emergencyDue, FamilyAccounts } from "../../components/office/FamilyAccounts";
+import { PlanUsage } from "../../components/office/PlanUsage";
+import { DEMO_PEOPLE } from "../../components/account/SignInGate";
 import { Button, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { IDEAL_ELDERS, MAX_ELDERS } from "../../data/companions";
 import { PLANS } from "../../data/plans";

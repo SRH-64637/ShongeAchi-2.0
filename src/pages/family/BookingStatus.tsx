@@ -4,8 +4,8 @@
 */
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Logo } from "../../components/Logo";
-import { SignOutButton } from "../../components/SignOutButton";
+import { Logo } from "../../components/ui/Logo";
+import { SignOutButton } from "../../components/account/SignOutButton";
 import { Button, ButtonLink, Panel, PanelHeader } from "../../components/ui";
 import { bookedPeople, VISIT_LENGTHS, type Booking, type Candidate } from "../../data/booking";
 import { joinNames } from "../../data/elders";

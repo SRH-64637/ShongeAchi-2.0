@@ -1,5 +1,6 @@
+/* The frame around the family app: header, side menu or tab bar, alerts, and the booking page while there is no family yet. */
 import { LangToggle } from "../i18n/LangToggle";
-import { CallLink } from "../components/Tel";
+import { CallLink } from "../components/ui/Tel";
 import {
   Bell,
   CalendarCheck,
@@ -18,11 +19,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { DemoPanel } from "../components/DemoPanel";
-import { Logo } from "../components/Logo";
+import { DemoPanel } from "../components/account/DemoPanel";
+import { Logo } from "../components/ui/Logo";
 import { Button, buttonClass, cx, Dialog } from "../components/ui";
 import { FAMILY, PEOPLE } from "../data/seed";
-import { FamilySwitcher } from "../components/FamilySwitcher";
+import { FamilySwitcher } from "../components/account/FamilySwitcher";
 import { BookingStatus } from "../pages/family/BookingStatus";
 import { cityById } from "../lib/format";
 import { familyPlace, needsApproval, overdueItems, useStore } from "../state/store";

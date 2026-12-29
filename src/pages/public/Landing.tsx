@@ -1,9 +1,10 @@
+/* The front page: what the service does, the day line, plans, limits and questions. */
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { ReceiptSlip, StateTrack } from "../../components/care";
-import { DayLine, type DayEvent } from "../../components/DayLine";
-import { EmergencyCard } from "../../components/EmergencyCard";
+import { ReceiptSlip, StateTrack } from "../../components/care/CareItem";
+import { DayLine, type DayEvent } from "../../components/care/DayLine";
+import { EmergencyCard } from "../../components/care/EmergencyCard";
 import { Avatar, ButtonLink, cx, inputClass, Panel, Segmented } from "../../components/ui";
 import { DISCOUNT, EXTRAS, PLAN_ROWS, PLANS } from "../../data/plans";
 import { ITEMS, VISITS } from "../../data/seed";

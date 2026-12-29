@@ -1,6 +1,7 @@
+/* Emergency card: print it, replace it, and see who opened its page. */
 import { ExternalLink, Printer, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { EmergencyCard } from "../../components/EmergencyCard";
+import { EmergencyCard } from "../../components/care/EmergencyCard";
 import { Button, ButtonLink, Dialog, PageHeader, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { ELDERS, EMERGENCY, PEOPLE } from "../../data/seed";
 import { elderIds, elderOptions, pickElder } from "../../data/elders";

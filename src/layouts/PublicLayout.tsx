@@ -1,12 +1,13 @@
+/* The frame around the public website: header, menu and footer. */
 import { LangToggle } from "../i18n/LangToggle";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { DemoPanel } from "../components/DemoPanel";
-import { Logo } from "../components/Logo";
+import { DemoPanel } from "../components/account/DemoPanel";
+import { Logo } from "../components/ui/Logo";
 import { ButtonLink } from "../components/ui";
 import { PEOPLE } from "../data/seed";
-import { Tel } from "../components/Tel";
+import { Tel } from "../components/ui/Tel";
 import { useStore } from "../state/store";
 
 // The router uses the URL hash, so in-page sections are passed as navigation state instead of #anchors.

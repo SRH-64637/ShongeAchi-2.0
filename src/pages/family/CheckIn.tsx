@@ -1,3 +1,4 @@
+/* Morning call: the month's calendar, when we follow up, and pauses while travelling. */
 import { AlertTriangle, Check, CircleHelp, Minus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, cx, Field, inputClass, NotEmergency, PageHeader, Panel, PanelHeader, Segmented } from "../../components/ui";

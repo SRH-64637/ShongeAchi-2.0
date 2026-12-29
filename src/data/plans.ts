@@ -1,3 +1,4 @@
+/* The three plans: what each includes, what it costs, and the extra charges. */
 import type { PlanId } from "./types.ts";
 
 /** Test prices from the plan document (section 3) and SRS section 9. Configuration, not code (NFR-28). */

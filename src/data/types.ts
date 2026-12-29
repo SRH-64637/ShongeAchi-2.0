@@ -1,3 +1,4 @@
+/* The shapes of the data the server sends and the screens show. ServerState, at the end, is everything one person may see. */
 import type { Booking, Candidate } from "./booking.ts";
 import type { Application, CompanionLevel, CompanionProfile } from "./companions.ts";
 
@@ -383,7 +384,7 @@ export interface CarerAdmin {
   elders: number;
 }
 
-/** The parents' own screen: who to call, most urgent first (server/parents.ts). */
+/** The parents' own screen: who to call, most urgent first (server/services/parents.ts). */
 export interface ParentScreen {
   family: string;
   elders: { name: string; banglaName: string }[];

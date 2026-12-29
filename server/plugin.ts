@@ -1,7 +1,7 @@
 /* Mounts the API inside Vite's dev and preview servers. */
 import type { Connect, Plugin } from "vite";
-import { createApi, type ApiOptions } from "./api.ts";
-import { postgres, Store } from "./db.ts";
+import { createApi, type ApiOptions } from "./api/index.ts";
+import { postgres, Store } from "./database/index.ts";
 
 export function backend({ databaseUrl, secret, ...options }: { databaseUrl: string; secret?: string } & Omit<ApiOptions, "store">): Plugin {
   let api: Promise<ReturnType<typeof createApi>> | undefined;

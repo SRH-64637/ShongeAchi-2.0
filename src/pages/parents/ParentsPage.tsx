@@ -8,7 +8,7 @@
 */
 import { Ambulance, HeartPulse, House, LifeBuoy, Phone, Siren, UserRound, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { telHref } from "../../components/Tel";
+import { telHref } from "../../components/ui/Tel";
 import type { ParentScreen } from "../../data/types";
 import { api } from "../../state/store";
 

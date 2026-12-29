@@ -1,7 +1,7 @@
 /* Everything the family sees about the morning call, shared by Today and Morning call. */
 import { Phone } from "lucide-react";
 import { buttonClass, NotEmergency, Panel, Status, ToneDot, type Tone } from "../../components/ui";
-import { CallLink } from "../../components/Tel";
+import { CallLink } from "../../components/ui/Tel";
 import { elderList, joinNames } from "../../data/elders";
 import { ELDERS, PEOPLE, TODAY } from "../../data/seed";
 import { atDhaka, time } from "../../lib/format";

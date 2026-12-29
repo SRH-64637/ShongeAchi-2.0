@@ -1,5 +1,5 @@
 /*
-  What the screens know. The server owns the data and the rules (server/actions.ts); this
+  What the screens know. The server owns the data and the rules (server/actions); this
   keeps a copy of what the signed-in person may see, and asks the server for every change.
   Only three things live in the browser: your city, and the care manager's offline switch
   and queue of records waiting to be sent.

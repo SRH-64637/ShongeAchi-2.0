@@ -2,9 +2,9 @@
   Settings, read once from the environment (and .env.local when there is one).
   With NODE_ENV=production the server refuses to start unless everything a deployment needs is set.
 */
-import type { ReaderConfig } from "./documents.ts";
-import { canMail, type MailConfig } from "./mail.ts";
-import type { SupabaseConfig } from "./supabaseAuth.ts";
+import type { SupabaseConfig } from "./auth/supabaseAuth.ts";
+import type { ReaderConfig } from "./services/documents.ts";
+import { canMail, type MailConfig } from "./services/mail.ts";
 
 export interface Config {
   production: boolean;

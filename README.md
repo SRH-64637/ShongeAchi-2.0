@@ -12,6 +12,15 @@ The sample family, staff and records are invented. They appear only in demo mode
 - Reading of prescription and receipt photos with Google's Gemini API
 - An English / Bangla switch
 
+## Documentation
+
+| Read this | For |
+| --- | --- |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | **Start here if you are new.** Where everything is, how a request travels, and which file to open for each task |
+| [docs/DESIGN.md](docs/DESIGN.md) | Why it looks and behaves as it does, screen by screen, with the requirements it meets |
+| [docs/ACCEPTANCE_CRITERIA.md](docs/ACCEPTANCE_CRITERIA.md) | What worked before the reorganisation, what must work after it, and the results |
+| [docs/AUDIT.md](docs/AUDIT.md) | Every change made in the reorganisation, and problems found but left alone |
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 24 or newer (built with 26) and a PostgreSQL database, such as a free [Supabase](https://supabase.com) project.
@@ -31,9 +40,9 @@ The server creates its tables on start (`npm run migrate` does only that). Local
 
 ## Deploy it
 
-The app is one Node server (`npm start`) and one Postgres database. Any platform that runs Docker or Node works: Render, Railway, Fly.io, Google Cloud Run, or a VPS. A [`Dockerfile`](Dockerfile) is in ``.
+The app is one Node server (`npm start`) and one Postgres database. Any platform that runs Docker or Node works: Render, Railway, Fly.io, Google Cloud Run, or a VPS. A [`Dockerfile`](Dockerfile) is included.
 
-1. **Database.** Use a separate Supabase project for production, never the one with sample data. Copy its *Session pooler* connection string (Connect → Session pooler): the direct `db.<ref>.supabase.co` address works over IPv6 only. Supabase signs its certificates with its own root, which the app trusts for supabase.com addresses (`server/supabase-ca.pem`), so the connection is fully checked. A password with `@`, `:` or `/` must be URL-encoded in the string (`@` is `%40`).
+1. **Database.** Use a separate Supabase project for production, never the one with sample data. Copy its *Session pooler* connection string (Connect → Session pooler): the direct `db.<ref>.supabase.co` address works over IPv6 only. Supabase signs its certificates with its own root, which the app trusts for supabase.com addresses (`server/database/supabase-ca.pem`), so the connection is fully checked. A password with `@`, `:` or `/` must be URL-encoded in the string (`@` is `%40`).
 2. **Mail.** Create a [Brevo](https://www.brevo.com) account, add and verify your sender (Senders, domains and dedicated IPs), then make an API key (SMTP & API, API keys).
 3. **Settings** on the platform (all listed in [`.env.example`](.env.example)):
 
@@ -96,7 +105,7 @@ npm start
 
 Open http://localhost:4173 and choose **Sign in** (top right), or go straight to http://localhost:4173/#/signin.
 
-No `.env` file is needed. `.env.example` lists the optional settings.
+`.env.example` lists every setting. Only `DATABASE_URL` is required locally.
 
 ### Test accounts
 
@@ -201,7 +210,7 @@ To put the sample data back after trying things, use **Demo** → **Reset demo**
 
 ## How it is built
 
-React, TypeScript, Vite and Tailwind CSS, with a server using Node's built-in `http` and `crypto`, and PostgreSQL through `pg`. [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md) describes the design, the screens, the backend, the Bangla mode and the known gaps.
+React, TypeScript, Vite and Tailwind CSS, with a server using Node's built-in `http` and `crypto`, and PostgreSQL through `pg`. [docs/DESIGN.md](docs/DESIGN.md) describes the design, the screens, the backend, the Bangla mode and the known gaps.
 
 The requirement documents it refers to (such as `shongeachi-srs.md`) are not part of this repository.
 

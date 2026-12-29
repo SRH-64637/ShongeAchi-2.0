@@ -6,6 +6,8 @@ from me/
 .env.*
 !.env.example
 server/data/
+# Passwords of the accounts made by `npm run seed:local-users`
+LOCAL_USERS.md
 
 # Installed and built
 node_modules/

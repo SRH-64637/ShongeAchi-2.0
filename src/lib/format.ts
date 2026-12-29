@@ -1,3 +1,4 @@
+/* Times, dates and money as people read them, in Dhaka time and in the family's own city. */
 import { BDT_PER_USD } from "../data/plans.ts";
 import { bnClock, bnDigits, getLang } from "../i18n/lang.ts";
 

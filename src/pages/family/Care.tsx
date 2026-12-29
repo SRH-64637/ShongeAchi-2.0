@@ -1,14 +1,15 @@
+/* Care items: the list with a way to ask for help, and one item with its price, approval, proof and history. */
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
-import { History, ItemRow, ItemStatus, Quote, ReceiptSlip, StateTrack } from "../../components/care";
+import { History, ItemRow, ItemStatus, Quote, ReceiptSlip, StateTrack } from "../../components/care/CareItem";
 import { Button, ButtonLink, buttonClass, cx, Dialog, Empty, Field, inputClass, Note, PageHeader, Panel, PanelHeader, Segmented } from "../../components/ui";
 import { ELDERS, PEOPLE, TODAY } from "../../data/seed";
 import { elderIds, elderOptions, pickElder } from "../../data/elders";
 import type { CareItem, ElderId, ItemKind } from "../../data/types";
 import { dayLong, taka } from "../../lib/format";
 import { useStore } from "../../state/store";
-import { whatsAppHref } from "../../components/Tel";
+import { whatsAppHref } from "../../components/ui/Tel";
 
 type Filter = "you" | "moving" | "finished";
 

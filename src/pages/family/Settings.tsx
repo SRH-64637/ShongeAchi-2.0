@@ -1,3 +1,4 @@
+/* Family and privacy: members, consent, how we reach you, complaints, downloading and deleting data. */
 import { Download, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Avatar, Button, Field, inputClass, Note, PageHeader, Panel, PanelHeader, Status, Switch } from "../../components/ui";

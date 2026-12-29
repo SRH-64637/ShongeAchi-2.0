@@ -1,11 +1,11 @@
 /*
   Apply to be a companion. The applicant tells us who they are and what they have done, and picks
   an interview time. Nothing more happens until the office has met them and checked their ID,
-  references and police clearance (server/recruitment.ts).
+  references and police clearance (server/services/recruitment.ts).
 */
 import { useEffect, useState, type FormEvent } from "react";
-import { IdPhotoField, type PhotoFile } from "../../components/IdPhotoField";
-import { Choice, FormError, LongText, Section, Text, Ticks, Tick } from "../../components/forms";
+import { IdPhotoField, type PhotoFile } from "../../components/ui/IdPhotoField";
+import { Choice, FormError, LongText, Section, Text, Ticks, Tick } from "../../components/ui/forms";
 import { Button, ButtonLink, Panel } from "../../components/ui";
 import { AREAS, AVAILABILITY, EDUCATION, GENDERS, LANGUAGES, LEVELS, SKILLS } from "../../data/companions";
 import { dayLong, dhakaStamp, time } from "../../lib/format";

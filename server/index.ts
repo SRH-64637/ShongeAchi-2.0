@@ -2,17 +2,13 @@
 import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { createApi, LONGEST_SESSION } from "./api.ts";
+import { createApi, LONGEST_SESSION } from "./api/index.ts";
 import { loadConfig } from "./config.ts";
-import { postgres, Store } from "./db.ts";
-import { canMail } from "./mail.ts";
+import { postgres, Store } from "./database/index.ts";
+import { loadLocalEnv, ROOT } from "./lib/env.ts";
+import { canMail } from "./services/mail.ts";
 
-const root = join(import.meta.dirname, "..");
-try {
-  process.loadEnvFile(join(root, ".env.local"));
-} catch {
-  /* Deployments set their settings in the environment instead. */
-}
+loadLocalEnv();
 
 let config;
 try {
@@ -22,7 +18,7 @@ try {
   process.exit(1);
 }
 
-const page = join(root, "dist", "index.html");
+const page = join(ROOT, "dist", "index.html");
 if (!existsSync(page)) {
   console.error("Build the page first: npm run build");
   process.exit(1);
